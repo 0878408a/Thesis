@@ -1,0 +1,17 @@
+# Step 5-C-4: MariaDB 資料持久化 (compose 的 mariadb_data volume 對應)
+# 本地 Docker Desktop: 標準 local provisioner, ReadWriteOnce 單節點即可
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: thesis-mariadb-data
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: mariadb
+    app.kubernetes.io/part-of: thesis
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      # 學術 demo 小型 PVC; 必要時再調大
+      storage: 100Mi

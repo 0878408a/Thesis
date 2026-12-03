@@ -1,0 +1,187 @@
+# Step 5-C-5: 資料庫 seed Job (執行既有 docker/initdb/*.py)
+# ----------------------------------------------------------------------------
+# 保留 seed 腳本目前行為:
+#   - 從 DB_INIT_PASSWORD / MYSQL_ROOT_PASSWORD 環境變數讀 root 密碼 (不硬編碼)
+#   - 連線 host=mariadb (K8s Service DNS name)
+#   - 建表 + 種子資料 (customer_database / mydatabase)
+# 安全機制:
+#   - 不用 sleep 30; initContainer 用 mariadb:11 的 mysqladmin ping 做「真實連線 readiness」,
+#     只有 DB 真正接受連線後才啟動 seed 容器
+#   - 憑證由 K8s Secret thesis-db-creds 注入
+#   - 失敗會重試 (backoffLimit), 對本地部署工作流安全
+# 載入方式: seed 腳本 run_all.py 由 K8s ConfigMap thesis-db-seed-scripts 掛入 /seed/
+#   .sql 檔案由 K8s ConfigMap thesis-db-sql-files 以 subPath 掛入
+#     /sql/customer_agent_db/<name>.sql 與 /sql/manufacturer_agent_db/<name>.sql
+#   與 compose 內 image 的 /app 結構不同, 但執行邏輯與 seed_customer.py / seed_manufacturer2.py 一致
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: thesis-db-seed
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: db-seed
+    app.kubernetes.io/part-of: thesis
+spec:
+  # 已成功的 Job 名稱保留; 若要重跑請 kubectl delete job thesis-db-seed (回報後再執行)
+  backoffLimit: 4
+  template:
+    spec:
+      restartPolicy: Never
+      # 等待 DB 真正 ready 才執行 seed。
+# 注意: mariadb:11 的 CLI 已改名 — 使用 `mariadb-admin` (MariaDB 11.x 官方 image 的 binary)。
+      initContainers:
+        - name: wait-for-db
+          image: mariadb:11
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              echo "Waiting for mariadb:3306 to accept connections..."
+              until mariadb-admin ping -h mariadb -P 3306 --silent 2>/dev/null; do
+                echo "  not ready yet, retrying in 3s"
+                sleep 3
+              done
+              echo "mariadb is accepting connections"
+      containers:
+        - name: seed
+          # python:3.10-slim 未含 pymysql; 啟動前 pip install, 不需改 seed 腳本邏輯
+          image: python:3.10-slim
+          command:
+            - sh
+            - -c
+          args:
+            - |
+              set -e
+              echo "Installing pymysql into seed container..."
+              pip install --no-cache-dir pymysql
+              echo "Running seed dispatcher /seed/run_all.py"
+              python /seed/run_all.py
+          env:
+            - name: DB_HOST
+              value: mariadb
+            - name: DB_PORT
+              value: "3306"
+            # root 密碼由 Secret 注入 (seed 腳本讀 DB_INIT_PASSWORD 或 MYSQL_ROOT_PASSWORD)
+            - name: DB_INIT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thesis-db-creds
+                  key: DB_INIT_PASSWORD
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thesis-db-creds
+                  key: MYSQL_ROOT_PASSWORD
+          volumeMounts:
+            - name: seed-scripts
+              mountPath: /seed
+              readOnly: true
+            # /sql/customer_agent_db/<name>.sql
+            - name: sql-customer-manufacturer
+              mountPath: /sql/customer_agent_db/manufacturer.sql
+              subPath: customer_manufacturer.sql
+              readOnly: true
+            - name: sql-customer-device
+              mountPath: /sql/customer_agent_db/device.sql
+              subPath: customer_device.sql
+              readOnly: true
+            - name: sql-customer-customer
+              mountPath: /sql/customer_agent_db/customer.sql
+              subPath: customer_customer.sql
+              readOnly: true
+            - name: sql-customer-firmwaremetadata
+              mountPath: /sql/customer_agent_db/firmwaremetadata.sql
+              subPath: customer_firmwaremetadata.sql
+              readOnly: true
+            - name: sql-customer-customer-device
+              mountPath: /sql/customer_agent_db/customer_device.sql
+              subPath: customer_customer_device.sql
+              readOnly: true
+            # /sql/manufacturer_agent_db/<name>.sql
+            - name: sql-manuf-customer
+              mountPath: /sql/manufacturer_agent_db/customer.sql
+              subPath: manuf_customer.sql
+              readOnly: true
+            - name: sql-manuf-device
+              mountPath: /sql/manufacturer_agent_db/device.sql
+              subPath: manuf_device.sql
+              readOnly: true
+            - name: sql-manuf-firmwaremetadata
+              mountPath: /sql/manufacturer_agent_db/firmwaremetadata.sql
+              subPath: manuf_firmwaremetadata.sql
+              readOnly: true
+            - name: sql-manuf-manufacturer
+              mountPath: /sql/manufacturer_agent_db/manufacturer.sql
+              subPath: manuf_manufacturer.sql
+              readOnly: true
+            - name: sql-manuf-submit-block-record
+              mountPath: /sql/manufacturer_agent_db/submit_block_record.sql
+              subPath: manuf_submit_block_record.sql
+              readOnly: true
+      volumes:
+        # seed 腳本 (含 run_all.py 統一走各 schema 的 dispatcher)
+        - name: seed-scripts
+          configMap:
+            name: thesis-db-seed-scripts
+        # 每個 .sql 檔案一個 volume entry, 以 subPath 對應到 run_all.py 期望的路徑
+        - name: sql-customer-manufacturer
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: customer_manufacturer.sql
+                path: customer_manufacturer.sql
+        - name: sql-customer-device
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: customer_device.sql
+                path: customer_device.sql
+        - name: sql-customer-customer
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: customer_customer.sql
+                path: customer_customer.sql
+        - name: sql-customer-firmwaremetadata
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: customer_firmwaremetadata.sql
+                path: customer_firmwaremetadata.sql
+        - name: sql-customer-customer-device
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: customer_customer_device.sql
+                path: customer_customer_device.sql
+        - name: sql-manuf-customer
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: manuf_customer.sql
+                path: manuf_customer.sql
+        - name: sql-manuf-device
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: manuf_device.sql
+                path: manuf_device.sql
+        - name: sql-manuf-firmwaremetadata
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: manuf_firmwaremetadata.sql
+                path: manuf_firmwaremetadata.sql
+        - name: sql-manuf-manufacturer
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: manuf_manufacturer.sql
+                path: manuf_manufacturer.sql
+        - name: sql-manuf-submit-block-record
+          configMap:
+            name: thesis-db-sql-files
+            items:
+              - key: manuf_submit_block_record.sql
+                path: manuf_submit_block_record.sql

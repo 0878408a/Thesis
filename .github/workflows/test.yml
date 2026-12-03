@@ -64,6 +64,17 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
+      # 獨立 Redis 供真實並發原子性測試（transfer_firmware.tests
+      # AtomicTokenConcurrencyTestCase）使用；不影響其他 service。
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -71,7 +82,12 @@ jobs:
           python-version: "3.10"
       - name: Install deps
         run: pip install -r thesis/requirements.txt
-      - name: Run Django tests
+      # --keepdb: reuse the dedicated test DB `thesis_manufacturer_test`
+      # across steps instead of dropping it after `manage.py test`.
+      # All Manufacturer Agent tests run through the unified Django test
+      # runner (GuardedTestRunner + DB safety guard), so a single entry
+      # point covers the full suite — including the V2 concurrency tests.
+      - name: Run Django tests (full suite, dedicated test DB)
         working-directory: thesis/manufacturer_agent
         env:
           DB_ENGINE: django.db.backends.mysql
@@ -82,7 +98,29 @@ jobs:
           DB_PORT: "3306"
           DB_INIT_COMMAND: SET sql_mode='STRICT_TRANS_TABLES'
           DB_CHARSET: utf8mb4
-        run: python manage.py test -v 2
+          # Point to the CI-dedicated Redis service so the atomic token
+          # tests can run; production settings CACHES default to redis.
+          REDIS_URL: redis://127.0.0.1:6379/0
+        run: python manage.py test -v 2 --keepdb
+
+      # V2 concurrency tests now run through the same unified Django test
+      # runner (upload_firmware.tests_concurrency). No separate pytest step
+      # and no legacy v2_concurrency_test_db are required — the dedicated
+      # thesis_manufacturer_test DB persists thanks to --keepdb above.
+
+      # 確認無未提交 migration
+      - name: Check for uncommitted migrations
+        working-directory: thesis/manufacturer_agent
+        env:
+          DB_ENGINE: django.db.backends.mysql
+          DB_NAME: mydatabase
+          DB_USER: root
+          DB_PASSWORD: ci-test-db-password
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+        run: |
+          python manage.py makemigrations --check --no-input
+          echo "No uncommitted migrations ✓"
 
   # ----------------------------------------------------------------
   # 4) Customer Frontend (Vitest + build)
@@ -147,6 +185,22 @@ jobs:
         run: |
           docker run --rm -v "$PWD/nginx/nginx.conf":/etc/nginx/nginx.conf:ro \
             nginx:1.27-alpine nginx -t -c /etc/nginx/nginx.conf
+
+  # ----------------------------------------------------------------
+  # 7) K8s V2 YAML 結構確認 (worker service 存在於 compose)
+  # ----------------------------------------------------------------
+  k8s-v2-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm worker service in docker-compose
+        run: |
+          grep -q "manufacturer-iota-worker" docker-compose.yml \
+            && echo "worker service found in docker-compose.yml ✓" \
+            || (echo "::error::manufacturer-iota-worker not in docker-compose.yml" && exit 1)
+          grep -q "process_iota_submissions" docker-compose.yml \
+            && echo "worker command confirmed ✓" \
+            || (echo "::error::process_iota_submissions not in docker-compose.yml" && exit 1)
 
   # ----------------------------------------------------------------
   # 7) Docker images build & GHCR push (涵蓋全部 5 個 services)
@@ -248,6 +302,14 @@ jobs:
             -f k8s/configmaps/ \
             -f k8s/deployments/ \
             -f k8s/jobs/
+          # V2 manifests (async worker, HPA profile B)
+          kubectl apply --dry-run=client \
+            -f k8s_v2/pvc/ \
+            -f k8s_v2/configmaps/ \
+            -f k8s_v2/deployments/ \
+            -f k8s_v2/jobs/ \
+            -f k8s_v2/hpa/ \
+            -f k8s_v2/metrics-server/
       - name: Report CD Status
         run: |
           echo "### Kubernetes CD Status" >> $GITHUB_STEP_SUMMARY

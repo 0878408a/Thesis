@@ -3,7 +3,7 @@
 #   - 100 VU → 36% 失敗率，p50 431ms → 2 Pods 是合理下限
 #   - 200 VU → 38% 失敗率 → 3-4 Pods 可能必要
 #   - 本地 Docker Desktop K8s 通常只有 2 CPU + 1.5GB RAM
-#   → 設定 minReplicas=2, maxReplicas=4, CPU 目標 75%
+#   → 設定 minReplicas=3, maxReplicas=4, CPU 目標 75%
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -14,7 +14,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: manufacturer-agent
-  minReplicas: 2
+  minReplicas: 3
   maxReplicas: 4
   metrics:
     - type: Resource
@@ -34,7 +34,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: customer-agent
-  minReplicas: 2
+  minReplicas: 3
   maxReplicas: 4
   metrics:
     - type: Resource
@@ -54,7 +54,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: manufacturer-client
-  minReplicas: 2
+  minReplicas: 3
   maxReplicas: 4
   metrics:
     - type: Resource

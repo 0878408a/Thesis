@@ -1,0 +1,165 @@
+# Step 5-C-5: seed SQL files ConfigMap
+# ----------------------------------------------------------------------------
+# 10 個 seed 用 .sql 檔案 (5 個 customer_agent_db + 5 個 manufacturer_agent_db)。
+# ConfigMap 無法巢狀目錄, 故 db-seed.yaml 以 subPath 逐一掛入:
+#   /sql/customer_agent_db/<name>.sql
+#   /sql/manufacturer_agent_db/<name>.sql
+# 注意: 此 ConfigMap 內 SQL 需與 thesis/*_agent/*_db/*.sql 保持一致 (回報列入 11.);
+# 建議本地部署改用 kubectl create configmap --from-file 動態讀取檔案, 避免雙份維護。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thesis-db-sql-files
+  namespace: thesis
+  labels:
+    app.kubernetes.io/part-of: thesis
+data:
+  # ---- customer_agent_db (FK-safe: manufacturer → device → customer → firmwaremetadata → customer_device) ----
+  customer_manufacturer.sql: |
+    CREATE TABLE IF NOT EXISTS `manufacturer` (
+      `manufacturer_id` char(36) NOT NULL,
+      `manufacturer_name` varchar(255) NOT NULL,
+      `email` varchar(255) NOT NULL,
+      `manufacturer_cert` blob NOT NULL,
+      PRIMARY KEY (`manufacturer_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    INSERT INTO `manufacturer` (`manufacturer_id`, `manufacturer_name`, `email`, `manufacturer_cert`) VALUES
+            ('123e4567-e89b-12d3-a456-426614174000', 'Thesis Manufacturer', 'manufacturer@example.com', 0x2d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d494943687a4343416932674177494241674955456f30643237394c5a43496341335a34304a67374a4951436c793877436759494b6f5a497a6a3045417749770a5a54454c4d416b474131554542684d4356466378447a414e42674e564241674d426c526861586468626a45534d424147413155454277774a5332467661484e700a6457356e4d517777436759445651514b44414e4a553155784454414c42674e564241734d42454e54535555784644415342674e5642414d4d43306c54565639530a6232393058304e424d423458445449324d444d794e6a45304d5451784e566f5844544d324d444d794d7a45304d5451784e566f7767616f78437a414a42674e560a42415954416c52584d524977454159445651514944416c4c5957396f63326c31626d6378456a415142674e564241634d435574686232687a615856755a7a454d0a4d416f47413155454367774453564e564d526b77467759445651514c4442424455306c465830354656466450556b7466544546434d53457748775944565151440a44426874595735315a6d466a644856795a5849755a586868625842735a53356a623230784a7a416c42676b71686b6947397730424351455747473168626e566d0a59574e3064584a6c636b426c654746746347786c4c6d4e766254425a4d424d4742797147534d34394167454743437147534d34394177454841304941424156360a3873497a75534e466262376e7032524d4f6b523338536e524f7a384e346536476634442b6b785846793979494f3558302b5a2b715074765955696758634b78690a3976762b683130547957734f78693842476c616a6454427a4d41774741315564457745422f7751434d41417744675944565230504151482f42415144416765410a4d424d47413155644a51514d4d416f47434373474151554642774d434d4230474131556444675157424251467547553439543931754c453768395643755136570a34457a54797a416642674e5648534d4547444157674251424854453231627532635957377241737153336851556e54417444414b42676771686b6a4f505151440a41674e49414442464169454172496d6e456f71376f6546747078387a6f48436e78746572696b6939586f7756727a6c546d79316f324738434943484d7472392b0a5630393241426737515a513864664f462f7166716a6241706a45652f75724274773459310a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a)
+            ON DUPLICATE KEY UPDATE manufacturer_name=VALUES(manufacturer_name), manufacturer_cert=VALUES(manufacturer_cert);
+
+  customer_device.sql: |
+    CREATE TABLE IF NOT EXISTS `device` (
+      `manufacturer_id` char(36) NOT NULL,
+      `device_type` varchar(100) NOT NULL,
+      PRIMARY KEY (`manufacturer_id`,`device_type`),
+      KEY `FK_device_record_manufacture_record` (`manufacturer_id`),
+      CONSTRAINT `FK_device_record_manufacture_record` FOREIGN KEY (`manufacturer_id`) REFERENCES `manufacturer` (`manufacturer_id`) ON DELETE NO ACTION ON UPDATE NO ACTION
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    INSERT INTO `device` (`manufacturer_id`, `device_type`) VALUES
+            ('123e4567-e89b-12d3-a456-426614174000', 'esp32')
+            ON DUPLICATE KEY UPDATE device_type=device_type;
+
+  customer_customer.sql: |
+    CREATE TABLE IF NOT EXISTS `customer` (
+      `customer_id` char(36) NOT NULL,
+      `name` varchar(255) NOT NULL,
+      `email` varchar(255) NOT NULL,
+      `customer_cert` blob NOT NULL,
+      `bot_token` varchar(255) NOT NULL,
+      `chatid` varchar(255) NOT NULL,
+      PRIMARY KEY (`customer_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    INSERT INTO `customer` (`customer_id`, `name`, `email`, `customer_cert`, `bot_token`, `chatid`) VALUES
+            ('3e01e6a7-1c25-4a5e-97c5-92ec5abfd10c', 'Thesis Customer', 'thesis@example.com',
+             0x00, 'test-token', 'test-chat')
+            ON DUPLICATE KEY UPDATE name=name;
+
+  customer_firmwaremetadata.sql: |
+    CREATE TABLE IF NOT EXISTS `firmwaremetadata` (
+      `object_id` char(66) NOT NULL DEFAULT '',
+      `metadata_signature` varbinary(512) NOT NULL,
+      `metadata_signature_algorithm` varchar(255) NOT NULL,
+      `firmware_signature` varbinary(512) NOT NULL,
+      `firmware_signature_algorithm` varchar(255) NOT NULL,
+      `firmware_size` bigint(20) unsigned NOT NULL,
+      `release_date` bigint(20) NOT NULL,
+      `manufacturer_id` char(36) NOT NULL,
+      `device_type` varchar(100) NOT NULL,
+      `firmware_version` varchar(50) NOT NULL,
+      `firmware_data` longblob NOT NULL,
+      PRIMARY KEY (`object_id`),
+      UNIQUE KEY `firmware_version` (`firmware_version`),
+      UNIQUE KEY `object_id` (`object_id`),
+      KEY `FK_notify_firmwaremetadata_device_record` (`manufacturer_id`,`device_type`),
+      CONSTRAINT `FK_notify_firmwaremetadata_device_record` FOREIGN KEY (`manufacturer_id`, `device_type`) REFERENCES `device` (`manufacturer_id`, `device_type`) ON DELETE NO ACTION ON UPDATE NO ACTION
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    INSERT INTO `firmwaremetadata` (`object_id`, `metadata_signature`, `metadata_signature_algorithm`,
+            `firmware_signature`, `firmware_signature_algorithm`, `firmware_size`, `release_date`,
+            `manufacturer_id`, `device_type`, `firmware_version`, `firmware_data`) VALUES
+            ('v111-seed-placeholder-00000000000000000000000000', 0x00, 'Ed25519',
+             0x00, 'Ed25519', 0, 0,
+             '123e4567-e89b-12d3-a456-426614174000', 'esp32', 'v1.11', 0x00)
+            ON DUPLICATE KEY UPDATE firmware_version=firmware_version;
+
+  customer_customer_device.sql: |
+    CREATE TABLE IF NOT EXISTS `customer_device` (
+      `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+      `manufacturer_id` char(36) NOT NULL,
+      `device_type` varchar(100) NOT NULL,
+      `firmware_version` varchar(50) NOT NULL,
+      `customer_id` char(36) NOT NULL,
+      `update_method` varchar(16) NOT NULL,
+      `ip_address` varchar(64) NOT NULL,
+      `mac_address` varchar(17) DEFAULT NULL,
+      PRIMARY KEY (`id`),
+      KEY `FK_device_owner_customer_record` (`customer_id`),
+      KEY `manufacturer_id_device_type` (`manufacturer_id`,`device_type`),
+      KEY `FK_customer_device_firmwaremetadata` (`firmware_version`),
+      CONSTRAINT `FK_customer_device_device` FOREIGN KEY (`manufacturer_id`, `device_type`) REFERENCES `device` (`manufacturer_id`, `device_type`) ON DELETE NO ACTION ON UPDATE NO ACTION,
+      CONSTRAINT `FK_customer_device_firmwaremetadata` FOREIGN KEY (`firmware_version`) REFERENCES `firmwaremetadata` (`firmware_version`) ON DELETE NO ACTION ON UPDATE NO ACTION,
+      CONSTRAINT `FK_device_owner_customer_record` FOREIGN KEY (`customer_id`) REFERENCES `customer` (`customer_id`) ON DELETE NO ACTION ON UPDATE NO ACTION
+    ) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    DELETE FROM `customer_device`;
+    INSERT INTO `customer_device` (`id`, `manufacturer_id`, `device_type`, `firmware_version`, `customer_id`, `update_method`, `ip_address`, `mac_address`) VALUES
+            (1, '123e4567-e89b-12d3-a456-426614174000', 'esp32', 'v1.11', '3e01e6a7-1c25-4a5e-97c5-92ec5abfd10c', 'https', '10.168.233.163', 'e8:68:e7:23:71:d8');
+
+  # ---- manufacturer_agent_db (FK-safe: customer → device → firmwaremetadata → manufacturer → submit_block_record) ----
+  manuf_customer.sql: |
+    CREATE TABLE IF NOT EXISTS `customer` (
+      `customer_id` char(36) NOT NULL,
+      `name` varchar(255) NOT NULL,
+      `email` varchar(255) NOT NULL,
+      `customer_cert` blob NOT NULL,
+      `manufacturer_id` char(36) NOT NULL,
+      PRIMARY KEY (`customer_id`),
+      KEY `idx_manufacturer_id` (`manufacturer_id`),
+      CONSTRAINT `fk_customer_manufacturer` FOREIGN KEY (`manufacturer_id`) REFERENCES `manufacturer` (`manufacturer_id`) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+  manuf_device.sql: |
+    CREATE TABLE IF NOT EXISTS `device` (
+      `manufacturer_id` char(36) NOT NULL,
+      `device_type` varchar(100) NOT NULL,
+      PRIMARY KEY (`device_type`,`manufacturer_id`),
+      KEY `fk_device_manufacturer` (`manufacturer_id`),
+      CONSTRAINT `fk_device_manufacturer` FOREIGN KEY (`manufacturer_id`) REFERENCES `manufacturer` (`manufacturer_id`) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+  manuf_firmwaremetadata.sql: |
+    CREATE TABLE IF NOT EXISTS `firmwaremetadata` (
+      `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+      `metadata_signature` varbinary(512) NOT NULL,
+      `metadata_signature_algorithm` varchar(255) NOT NULL,
+      `firmware_signature` varbinary(512) NOT NULL,
+      `firmware_signature_algorithm` varchar(255) NOT NULL,
+      `firmware_size` bigint(20) unsigned NOT NULL,
+      `release_date` bigint(20) NOT NULL,
+      `manufacturer_id` char(36) NOT NULL,
+      `device_type` varchar(100) NOT NULL,
+      `firmware_version` varchar(50) NOT NULL,
+      `firmware_data` longblob NOT NULL,
+      PRIMARY KEY (`id`),
+      UNIQUE KEY `firmware_version` (`firmware_version`),
+      KEY `FK_firmwaremetadata_device` (`manufacturer_id`,`device_type`),
+      CONSTRAINT `FK_firmwaremetadata_device` FOREIGN KEY (`manufacturer_id`, `device_type`) REFERENCES `device` (`manufacturer_id`, `device_type`) ON DELETE NO ACTION ON UPDATE NO ACTION
+    ) ENGINE=InnoDB AUTO_INCREMENT=3007 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+  manuf_manufacturer.sql: |
+    CREATE TABLE IF NOT EXISTS `manufacturer` (
+      `manufacturer_id` char(36) NOT NULL,
+      `manufacturer_name` varchar(255) NOT NULL,
+      `email` varchar(255) NOT NULL,
+      `manufacturer_cert` blob NOT NULL,
+      PRIMARY KEY (`manufacturer_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+  manuf_submit_block_record.sql: |
+    CREATE TABLE IF NOT EXISTS `submit_block_record` (
+      `object_id` varchar(66) NOT NULL,
+      `metadata_id` bigint(20) unsigned NOT NULL,
+      `submit_block_result` text NOT NULL,
+      PRIMARY KEY (`object_id`) USING BTREE,
+      UNIQUE KEY `idx_block_id` (`object_id`) USING BTREE,
+      KEY `idx_metadata_id` (`metadata_id`),
+      CONSTRAINT `fk_submit_block_metadata` FOREIGN KEY (`metadata_id`) REFERENCES `firmwaremetadata` (`id`) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,0 +1,118 @@
+# Step 5-C-7: Manufacturer Agent (Django) Deployment + Service
+# ----------------------------------------------------------------------------
+# 保留既有 Compose 配置:
+#   - Django, port 8000, 內部 plain HTTP (mTLS 由 Nginx :8443 終止)
+#   - DB_NAME=mydatabase, DJANGO_SECRET_KEY / DJANGO_ALLOWED_HOSTS / IOTA_PRIVATE_KEY_BASE64
+#     敏感值一律由 Secret (thesis-manufacturer-agent-secrets) 注入, 不進 YAML 明文。
+#   - IOTA 上鏈經 npx tsx submit_firmware.ts (image 已含 node + npm 套件, 見 Dockerfile)
+# 探測: 無 dedicated health endpoint, 故 readiness/liveness 用 tcpSocket :8000
+#   (確認 Django run_simple 已 listen), 不假設任何未驗證的 HTTP 端點。
+# 憑證掛入 /certs (CERT_DIR override); 程式碼與 image 內容一併由 Dockerfile COPY 進 image。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: manufacturer-agent
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: manufacturer-agent
+    app.kubernetes.io/part-of: thesis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: manufacturer-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: manufacturer-agent
+    spec:
+      containers:
+        - name: manufacturer-agent
+          image: thesis/manufacturer-agent:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DB_ENGINE
+              value: django.db.backends.mysql
+            - name: DB_HOST
+              value: mariadb
+            - name: DB_PORT
+              value: "3306"
+            - name: DB_USER
+              value: root
+            - name: DB_NAME
+              value: mydatabase
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thesis-db-creds
+                  key: DB_PASSWORD
+            - name: DB_INIT_COMMAND
+              value: "SET sql_mode='STRICT_TRANS_TABLES'"
+            - name: DB_CHARSET
+              value: utf8mb4
+            # Django 設定
+            - name: DJANGO_ALLOWED_HOSTS
+              # 讓 nginx 以 Host: manufacturer-agent 指回時 Django 能接受
+              value: "manufacturer-agent"
+            - name: DJANGO_DEBUG
+              value: "True"
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: thesis-manufacturer-agent-secrets
+                  key: DJANGO_SECRET_KEY
+            # IOTA 上鏈環境
+            - name: IOTA_NETWORK
+              value: "testnet"
+            - name: PACKAGE_ID
+              value: "0x08e70252b9d1ecd72456899d02450fd2f76cba1993b6d291d7c7094681a96933"
+            - name: MOVE_MODULE
+              value: "firmware_module"
+            - name: MOVE_FUNCTION
+              value: "publish"
+            - name: IOTA_PRIVATE_KEY_BASE64
+              valueFrom:
+                secretKeyRef:
+                  name: thesis-manufacturer-agent-secrets
+                  key: IOTA_PRIVATE_KEY_BASE64
+            - name: CERT_DIR
+              value: /certs
+          ports:
+            - name: http
+              containerPort: 8000
+          volumeMounts:
+            - name: certs
+              mountPath: /certs
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 40
+            periodSeconds: 15
+      volumes:
+        - name: certs
+          secret:
+            secretName: thesis-manufacturer-agent-certs
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: manufacturer-agent
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: manufacturer-agent
+    app.kubernetes.io/part-of: thesis
+spec:
+  selector:
+    app.kubernetes.io/name: manufacturer-agent
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

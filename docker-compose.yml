@@ -103,6 +103,16 @@ services:
     # 不對 host 暴露; 僅 Nginx 經 container network 存取 :8000
 
   # ------------------------------------------------------------------
+  # Manufacturer IOTA worker — durable work is stored in manufacturer DB
+  # ------------------------------------------------------------------
+  manufacturer-iota-worker:
+    extends:
+      service: manufacturer-agent
+    container_name: thesis-manufacturer-iota-worker
+    command: ["python", "manage.py", "process_iota_submissions"]
+    stop_grace_period: 7m
+
+  # ------------------------------------------------------------------
   # Manufacturer Client (Flask internal :5002) — 上層 API 轉發層
   #   Nginx 8443 → 本 service → mTLS → Manufacturer Agent :8000
   #   注意: 與 customer-agent 的 :5001 分屬不同 container, 不衝突

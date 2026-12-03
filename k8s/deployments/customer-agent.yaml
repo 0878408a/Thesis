@@ -1,0 +1,113 @@
+# Step 5-C-6: Customer Agent (Flask) Deployment + Service
+# ----------------------------------------------------------------------------
+# 保留既有 Compose 配置與 port:
+#   - public HTTPS :5001 (browser/frontend)
+#   - mTLS device  :5000 (ESP32)
+# 既有健康端點: GET /api/health
+#   關鍵事實: customer-agent 啟動時 5001/5000 皆用 ssl_context 包裝
+#     (run_customer_agent.py 的 create_public_context / create_mtls_context),
+#     因此 5001 是 HTTPS 而非 HTTP。
+#   → Kubernetes HTTP 探測會失敗; 這裡用 tcpSocket 對 5001 做 readiness/liveness,
+#     不假設 /api/health 走 HTTP (符合 5-C-6 "don't blindly copy an HTTP probe")。
+#   若日後要改 httpGet, 需先把 5001 改成 plain HTTP 或加 httpGet+tls 支援。
+# mDNS 已在容器內設 CUSTOMER_AGENT_ENABLE_MDNS=0 (與 compose 一致), 於 K8s 維持 0。
+# 憑證 .pem (git-tracked dev 學術用) 掛入 /certs; 正式環境改 Secret + volume。
+# DB 密碼經 Secret thesis-db-creds 注入。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: customer-agent
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: customer-agent
+    app.kubernetes.io/part-of: thesis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: customer-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: customer-agent
+    spec:
+      containers:
+        - name: customer-agent
+          # 本地 image (Docker Desktop 共用 Docker daemon, 不需 registry)
+          image: thesis/customer-agent:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CUSTOMER_AGENT_PUBLIC_PORT
+              value: "5001"
+            - name: CUSTOMER_AGENT_DEVICE_PORT
+              value: "5000"
+            # mDNS 容器內不廣播 (與 compose 一致)
+            - name: CUSTOMER_AGENT_ENABLE_MDNS
+              value: "0"
+            - name: CUSTOMER_AGENT_ENABLE_PERIODIC_QUERY
+              value: "1"
+            # DB host 改為 K8s Service DNS name
+            - name: DB_HOST
+              value: mariadb
+            - name: DB_PORT
+              value: "3306"
+            - name: DB_USER
+              value: root
+            - name: DB_NAME
+              value: customer_database
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thesis-db-creds
+                  key: DB_PASSWORD
+            # 憑證目錄 (config.py CERT_DIR override → /certs/*.pem)
+            - name: CERT_DIR
+              value: /certs
+          ports:
+            - name: public
+              containerPort: 5001
+            - name: device
+              containerPort: 5000
+          volumeMounts:
+            - name: certs
+              mountPath: /certs
+              readOnly: true
+          # 探測: 5001 是 HTTPS, 不能用 httpGet; 用 tcpSocket 確認埠已 listen
+          readinessProbe:
+            tcpSocket:
+              port: 5001
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: 5001
+            initialDelaySeconds: 30
+            periodSeconds: 15
+      volumes:
+        - name: certs
+          # dev 學術用 git-tracked 憑證; 正式環境改 Secret
+          # 這裡用 Secret 掛憑證 (含 private key, 屬敏感資料)
+          secret:
+            secretName: thesis-customer-agent-certs
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: customer-agent
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: customer-agent
+    app.kubernetes.io/part-of: thesis
+spec:
+  # 內部 ClusterIP; nginx 經 https://customer-agent:5001 存取
+  selector:
+    app.kubernetes.io/name: customer-agent
+  ports:
+    - name: public
+      port: 5001
+      targetPort: 5001
+    - name: device
+      port: 5000
+      targetPort: 5000

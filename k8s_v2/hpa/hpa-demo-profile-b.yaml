@@ -1,0 +1,23 @@
+# V2: Horizontal Pod Autoscaler - Profile B (HPA Demonstration: 1 -> 2 -> 3)
+# 目的：展示 HPA 根據 CPU 使用率進行 1 -> 2 -> 3 動態擴展機制。
+# 注意：Docker Desktop 是單節點環境，擴展 Pod 不等同於成倍增加實體硬體算力。
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: manufacturer-agent-demo
+  namespace: thesis
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: manufacturer-agent
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+

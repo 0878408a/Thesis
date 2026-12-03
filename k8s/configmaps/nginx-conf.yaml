@@ -1,0 +1,113 @@
+# Step 5-C-9: Nginx 設定 (nginx.conf + conf.d/*.conf)
+# ----------------------------------------------------------------------------
+# 內容逐字複製自 nginx/nginx.conf 與 nginx/conf.d/*.conf。
+# 關鍵事實: nginx 的所有上游皆為 K8s 容器內部 DNS name
+#   (customer-agent:5001 / manufacturer-agent:8000 / manufacturer-client:5002 / nginx:8443),
+# 與 compose 的 container-network service name 完全一致,
+# 因此本 ConfigMap 可直接沿用既有 routing, 不需改任何 proxy 目標 (符合 "不改 API contract")。
+# 憑證 (.pem / private key) 一律由獨立 Secret (k8s/secrets/nginx-certs.example.yaml) 掛入,
+# 不放在本 ConfigMap (符合 5-C-9 安全原則)。
+#
+# 注意: 本檔為 k8s manifests 的單一來源; 修改 nginx 設定請同步更新 nginx/nginx.conf 與
+# nginx/conf.d/, 或將此 ConfigMap 視為 k8s 專屬版本。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thesis-nginx-conf
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: nginx
+    app.kubernetes.io/part-of: thesis
+data:
+  nginx.conf: |
+    events {
+        worker_connections 1024;
+    }
+
+    http {
+        include       /etc/nginx/mime.types;
+        default_type  application/octet-stream;
+        sendfile      on;
+
+        log_format main '$remote_addr - $remote_user [$time_local] '
+                        '"$request" $status $body_bytes_sent '
+                        '"$http_referer" "$http_user_agent"';
+        access_log /var/log/nginx/access.log main;
+
+        # 各端 server block 拆至 conf.d/ (經本 ConfigMap 之 nginx-confd 目錄掛入)
+        include /etc/nginx/conf.d/*.conf;
+    }
+  # conf.d 以下兩檔以獨立 key 提供, Deployment 用 volumeItems 逐檔掛入 /etc/nginx/conf.d/
+  # 避免 ConfigMap 內嵌目錄無法直接掛成 /etc/nginx/conf.d/ 的結構
+  customer.conf: |
+    # 80 僅做 301 重導向, 避免 plaintext
+    server {
+        listen 80;
+        server_name _;
+        return 301 https://$host:443$request_uri;
+    }
+
+    # Customer 對外入口: 443 HTTPS (server-only TLS)
+    server {
+        listen 443 ssl;
+        server_name _;
+        client_max_body_size 20M;
+
+        ssl_certificate     /etc/nginx/certs/customer_server_cert.pem;
+        ssl_certificate_key /etc/nginx/certs/customer_server_key.pem;
+        ssl_protocols       TLSv1.2 TLSv1.3;
+
+        # customer 前端靜態檔 (dist 由 sidecar 提供至 /usr/share/nginx/html, 見 5-C-10)
+        root  /usr/share/nginx/html;
+        index index.html;
+
+        # /api/ → customer-agent public server (HTTPS, server-only TLS)
+        # 上游 customer-agent 為 K8s Service DNS name (與 compose 同)
+        location /api/ {
+            proxy_pass https://customer-agent:5001;
+            proxy_ssl_server_name on;
+            proxy_ssl_verify off;      # 本地自簽; 正式環境應 verify on + CA
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # SPA fallback
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+    }
+  manufacturer.conf: |
+    # Manufacturer 對外入口: 8443 mTLS (ssl_verify_client on, client CA 驗證)
+    # 上游一律 plain HTTP; mTLS 在本 server 終結。
+    server {
+        listen 8443 ssl;
+        server_name _;
+        client_max_body_size 20M;
+
+        ssl_certificate     /etc/nginx/certs/server_cert.pem;
+        ssl_certificate_key /etc/nginx/certs/server_key.pem;
+        ssl_client_certificate /etc/nginx/certs/client_ca.pem;
+        ssl_verify_client on;
+        ssl_protocols       TLSv1.2 TLSv1.3;
+
+        # /manufacturer/agent/ → manufacturer-agent (Django, :8000, 內部 plain HTTP)
+        location /manufacturer/agent/ {
+            proxy_pass http://manufacturer-agent:8000/;
+            proxy_set_header Host manufacturer-agent;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Host $http_host;
+        }
+
+        # /manufacturer/client/ → manufacturer-client (Flask internal, :5002, HTTP)
+        location /manufacturer/client/ {
+            proxy_pass http://manufacturer-client:5002/internal/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }

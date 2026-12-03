@@ -1,0 +1,162 @@
+# V2: metrics-server for K8s HPA dynamic scaling (Docker Desktop K8s)
+#
+# 用途：提供 CPU / Memory metrics 給 HPA controller（autoscaling/v2 Resource 指標）。
+#       缺少 metrics-server → `kubectl top` 與 HPA 都會報 "Metrics API not available"。
+#
+# 版本選擇：
+#   - 官方 metrics-server v0.7.x 需要 Go 1.22+ 的 kubelet 端 API（metrics.k8s.io/v1beta1）
+#   - 與本專案 Docker Desktop K8s (v1.34.1) 相容
+#   - 鏡像：registry.k8s.io/metrics-server/metrics-server:v0.7.2
+#
+# Docker Desktop 注意：
+#   - 需要 `--kubelet-insecure-tls` 讓 metrics-server 可以取得 kubelet 的 metrics
+#     （Docker Desktop 內部使用自己產生的 CA，外部 Pod 無法 trust 默認根 CA）。
+#   - 同時加 `--kubelet-preferred-address-types=InternalIP,Hostname` 讓 metrics-server
+#     能正確解析 node 地址。
+#
+# 應用方法：
+#   kubectl apply -f k8s_v2/metrics-server/metrics-server.yaml
+#
+# 驗證：
+#   kubectl get pods -n kube-system -l k8s-app=metrics-server
+#   kubectl top nodes
+#   kubectl top pods -n thesis
+#
+# 若 HPA 還是拿不到 metrics：
+#   kubectl describe hpa <name> -n thesis | grep -A5 "FailedGetResourceMetric"
+#   通常代表 metrics-server 仍未 Ready，或 backend Pod 沒有 CPU requests。
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-system
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: metrics-server
+  namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: system:metric-reader
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "nodes", "nodes/proxy", "nodes/metrics"]
+    verbs: ["get", "list", "watch"]
+  # HPA fetches Pod-level CPU metrics through metrics-server;
+  # 這需要 create subjectaccessreviews（cluster-scope RBAC check）
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["subjectaccessreviews"]
+    verbs: ["create"]
+  # metrics-server 需要讀取 kube-system/extension-apiserver-authentication configmap
+  # 來做 request-header authn (k8s 1.24+ 用 ServiceAccount token)
+  # 需要 get + list + watch 三個 verb（reflector 會同時 list/watch）
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["extension-apiserver-authentication"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: system:metric-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:metric-reader
+subjects:
+  - kind: ServiceAccount
+    name: metrics-server
+    namespace: kube-system
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: metrics-server
+  namespace: kube-system
+  labels:
+    k8s-app: metrics-server
+spec:
+  selector:
+    k8s-app: metrics-server
+  ports:
+    # 對外 443（APIService 走 Service DNS name:443），但容器實際在 10250
+    # 所以 targetPort 必須是 10250（即 containerPort "main-port"）
+    - port: 443
+      targetPort: 10250
+      name: https
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metrics-server
+  namespace: kube-system
+  labels:
+    k8s-app: metrics-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      k8s-app: metrics-server
+  template:
+    metadata:
+      labels:
+        k8s-app: metrics-server
+    spec:
+      serviceAccountName: metrics-server
+      tolerations:
+        # 讓 metrics-server 能排進 control-plane（Docker Desktop 單 node）
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: metrics-server
+          image: registry.k8s.io/metrics-server/metrics-server:v0.7.2
+          imagePullPolicy: IfNotPresent
+          args:
+            - --secure-port=10250
+            - --kubelet-insecure-tls=true
+            - --kubelet-preferred-address-types=InternalIP,Hostname
+            - --cert-dir=/tmp
+            - --v=0
+          ports:
+            - name: main-port
+              containerPort: 10250
+              protocol: TCP
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 20001
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          volumeMounts:
+            - name: tmp-dir
+              mountPath: /tmp
+      volumes:
+        - name: tmp-dir
+          emptyDir: {}
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1beta1.metrics.k8s.io
+spec:
+  service:
+    namespace: kube-system
+    name: metrics-server
+  group: metrics.k8s.io
+  version: v1beta1
+  groupPriorityMinimum: 100
+  versionPriority: 100
+  insecureSkipTLSVerify: true

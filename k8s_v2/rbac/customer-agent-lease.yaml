@@ -1,0 +1,33 @@
+# customer-agent RBAC 供 Lease 領導者選舉使用
+# 只有 leader Pod 需要寫 Lease；其他 Pod 只讀自己。
+# 授予的最小權限：coordination.k8s.io leases 的 get/update/patch/create。
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: customer-agent
+  namespace: thesis
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: customer-agent-leasable
+  namespace: thesis
+rules:
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: customer-agent-leasable
+  namespace: thesis
+subjects:
+  - kind: ServiceAccount
+    name: customer-agent
+    namespace: thesis
+roleRef:
+  kind: Role
+  name: customer-agent-leasable
+  apiGroup: rbac.authorization.k8s.io

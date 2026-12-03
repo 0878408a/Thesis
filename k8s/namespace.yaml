@@ -1,0 +1,7 @@
+# Step 5-C-3: 單一 namespace, 所有 thesis K8s 資源皆於此
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: thesis
+  labels:
+    app.kubernetes.io/part-of: thesis

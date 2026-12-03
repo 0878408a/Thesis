@@ -24,6 +24,13 @@ spec:
         - name: manufacturer-agent
           image: thesis/manufacturer-agent:local
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 250m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
           env:
             - name: DB_ENGINE
               value: django.db.backends.mysql
@@ -45,9 +52,9 @@ spec:
             - name: DB_CHARSET
               value: utf8mb4
             - name: DJANGO_ALLOWED_HOSTS
-              value: "manufacturer-agent"
+              value: "manufacturer-agent,*,localhost,127.0.0.1"
             - name: DJANGO_DEBUG
-              value: "True"
+              value: "False"
             - name: DJANGO_SECRET_KEY
               valueFrom:
                 secretKeyRef:
@@ -76,14 +83,18 @@ spec:
               mountPath: /certs
               readOnly: true
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /healthz/
               port: 8000
+              scheme: HTTP
             initialDelaySeconds: 15
             periodSeconds: 5
             timeoutSeconds: 3
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /healthz/
               port: 8000
+              scheme: HTTP
             initialDelaySeconds: 40
             periodSeconds: 15
       volumes:

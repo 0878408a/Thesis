@@ -19,11 +19,23 @@ spec:
       labels:
         app.kubernetes.io/name: customer-agent
     spec:
+      # 授予 Lease 寫入權限（見 k8s_v2/rbac/customer-agent-lease.yaml）
+      serviceAccountName: customer-agent
+      # K8s downward API：讓容器知道「我是誰 / 哪個 namespace」，
+      # 供 Lease 的 holder_identity 使用
       containers:
         - name: customer-agent
           image: thesis/customer-agent:local
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 250m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
           env:
+            # 既有端口 / mDNS / 輪詢 開關
             - name: CUSTOMER_AGENT_PUBLIC_PORT
               value: "5001"
             - name: CUSTOMER_AGENT_DEVICE_PORT
@@ -32,6 +44,7 @@ spec:
               value: "0"
             - name: CUSTOMER_AGENT_ENABLE_PERIODIC_QUERY
               value: "1"
+            # DB
             - name: DB_HOST
               value: customer-mariadb
             - name: DB_PORT
@@ -47,6 +60,25 @@ spec:
                   key: DB_PASSWORD
             - name: CERT_DIR
               value: /certs
+            # Lease 領導者選舉 環境變數
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: LEADER_ELECTION_ENABLED
+              value: "1"
+            - name: K8S_LEADER_LEASE_NAME
+              value: customer-agent-poll-leader
+            - name: K8S_LEADER_LEASE_NAMESPACE
+              value: thesis
+            - name: K8S_LEASE_RENEW_SECONDS
+              value: "10"
+            - name: K8S_LEASE_RETRY_AFTER_SECONDS
+              value: "5"
           ports:
             - name: public
               containerPort: 5001

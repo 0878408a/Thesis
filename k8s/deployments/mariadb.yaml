@@ -1,0 +1,107 @@
+# Step 5-C-4: MariaDB Deployment + Service
+# ----------------------------------------------------------------------------
+# 保留 compose 重要設定:
+#   - image mariadb:11
+#   - MYSQL_DATABASE=mydatabase
+#   - MYSQL_ROOT_PASSWORD / DB_INIT_PASSWORD (由 Secret thesis-db-creds 注入, 不含明文)
+#   - --default-authentication-plugin=mysql_native_password
+#   - initdb 掛入 docker/initdb/ 到 /docker-entrypoint-initdb.d (只讀)
+#
+# 關鍵事實 (5-C-4): 官方 MariaDB image 的 /docker-entrypoint-initdb.d 只執行 .sql / .sh,
+#   不自動執行任意 Python seed 腳本。因此:
+#     - 01_schemas.sql 會由 initdb 機制執行 (建 customer_database schema)
+#     - docker/initdb/*.py 由獨立 K8s Job (k8s/jobs/db-seed.yaml) 在 DB ready 後執行
+#     - 這裡不「錯誤地把 .py 掛入 initdb 期待它執行」
+# 持久化: /var/lib/mysql → PVC thesis-mariadb-data (ReadWriteOnce)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mariadb
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: mariadb
+    app.kubernetes.io/part-of: thesis
+spec:
+  # MariaDB 狀態型 + ReadWriteOnce PVC → 固定 1 副本
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mariadb
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mariadb
+    spec:
+      # DB 密碼先於 DB 啟動就位: 用 initContainer 無意義 (密碼是 env 非檔案), 直接 envFrom
+      containers:
+        - name: mariadb
+          image: mariadb:11
+          args:
+            - --default-authentication-plugin=mysql_native_password
+          env:
+            - name: MYSQL_DATABASE
+              value: mydatabase
+            # root 密碼 + 供 initdb / seed Job 讀取的 DB_INIT_PASSWORD (同源)
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thesis-db-creds
+                  key: MYSQL_ROOT_PASSWORD
+            - name: DB_INIT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thesis-db-creds
+                  key: DB_INIT_PASSWORD
+          ports:
+            - containerPort: 3306
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            # 掛既有 initdb 目錄 (01_schemas.sql 會被執行; .py 不執行, 由 Job 負責)
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          resources:
+            requests:
+              memory: "256Mi"
+          # readiness: 以實際可連線作為真正 ready 訊號。
+          # 注意: mariadb:11 的 CLI 已改名 — 預設 PATH 中 `mysqladmin` 不存在,
+          # 需改用 `mariadb-admin` (MariaDB 11.x 官方 image 的 binary 名)。
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'mariadb-admin ping -h 127.0.0.1 --silent'
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+          # 不用 sleep 任意延遲; 用真實 ready probe
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: thesis-mariadb-data
+        - name: initdb
+          # 用 ConfigMap 裝 01_schemas.sql; .py 由 seed Job 另掛 (保持 initdb 僅 .sql)
+          configMap:
+            name: thesis-mariadb-initdb
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mariadb
+  namespace: thesis
+  labels:
+    app.kubernetes.io/name: mariadb
+    app.kubernetes.io/part-of: thesis
+spec:
+  # 內部 ClusterIP; 不對 host 暴露 (與 compose 一致)
+  selector:
+    app.kubernetes.io/name: mariadb
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
