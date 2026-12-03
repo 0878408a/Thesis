@@ -37,3 +37,12 @@ dist/
 # Local-only: interview deep-dive (kept locally, not tracked)
 # =====================
 /INTERVIEW_PROJECT_DEEP_DIVE.md
+
+# =====================
+# Local-only: DB dumps & Windows garbage (keep locally, exclude from Git)
+# =====================
+/backups/
+nul
+cm_before.json
+cm_patched.json
+debug.log
