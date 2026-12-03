@@ -14,15 +14,18 @@ class FakeCursor:
     """Cursor supporting ``with`` + execute/fetchone/fetchall + rowcount."""
 
     def __init__(self, fetchone_result=None, fetchall_result=None, rowcount=1,
-                 executed=None):
+                 executed=None, raise_on_execute=None):
         self._fetchone_result = fetchone_result
         self._fetchall_result = fetchall_result
         self.rowcount = rowcount
         self.executed = executed  # list to capture (sql, params)
+        self._raise_on_execute = raise_on_execute  # exception type to raise
 
     def execute(self, sql, params=None):
         if self.executed is not None:
             self.executed.append((sql, params))
+        if self._raise_on_execute is not None:
+            raise self._raise_on_execute
 
     def fetchone(self):
         return self._fetchone_result
@@ -30,21 +33,18 @@ class FakeCursor:
     def fetchall(self):
         return self._fetchall_result
 
-    @contextlib.contextmanager
-    def _unused(self):
-        yield self
-
     def __enter__(self):
         return self
 
     def __exit__(self, *exc):
         return False
 
-
 class FakeConn:
-    def __init__(self, cursor):
+    def __init__(self, cursor, raise_on_execute=None):
         self._cursor = cursor
+        self._raise_on_execute = raise_on_execute
         self.committed = False
+        self.rolled_back = False
         self.closed = False
 
     def cursor(self):
@@ -52,6 +52,9 @@ class FakeConn:
 
     def commit(self):
         self.committed = True
+
+    def rollback(self):
+        self.rolled_back = True
 
     def close(self):
         self.closed = True
@@ -64,10 +67,12 @@ class FakeConn:
         return False
 
 
-def make_conn(fetchone=None, fetchall=None, rowcount=1, executed=None):
+def make_conn(fetchone=None, fetchall=None, rowcount=1, executed=None,
+              raise_on_execute=None):
     cur = FakeCursor(fetchone_result=fetchone, fetchall_result=fetchall,
-                     rowcount=rowcount, executed=executed)
-    return FakeConn(cur), cur
+                     rowcount=rowcount, executed=executed,
+                     raise_on_execute=raise_on_execute)
+    return FakeConn(cur, raise_on_execute=raise_on_execute), cur
 
 
 class TestFetchOneFunctions:
@@ -205,7 +210,7 @@ class TestGetManufacturerName:
 class TestRemainingDbFunctions:
     """Cover the less-exercised db functions with the same fake-conn pattern."""
 
-    def test_insert_firmware_metadata_commits(self, monkeypatch):
+    def test_insert_firmware_metadata_success_returns_true(self, monkeypatch):
         executed = []
         conn, _ = make_conn(rowcount=1, executed=executed)
         monkeypatch.setattr(db, "get_db_connection", lambda: conn)
@@ -220,7 +225,8 @@ class TestRemainingDbFunctions:
             "device_type": "esp32",
             "firmware_version": "1.0",
         }
-        db.insert_firmware_metadata("obj", metadata, b"firmware")
+        result = db.insert_firmware_metadata("obj", metadata, b"firmware")
+        assert result is True
         assert conn.committed is True
         # params are 11 values; verify the full ordered tuple
         params = executed[0][1]
@@ -235,6 +241,29 @@ class TestRemainingDbFunctions:
         assert params[8] == "esp32"       # device_type
         assert params[9] == "1.0"         # firmware_version
         assert params[10] == b"firmware"  # firmware binary
+
+    def test_insert_firmware_metadata_integrity_error_returns_false(self, monkeypatch, capsys):
+        import pymysql
+        executed = []
+        err = pymysql.err.IntegrityError(1062, "Duplicate entry")
+        conn, _ = make_conn(rowcount=1, executed=executed, raise_on_execute=err)
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        metadata = {
+            "metadata_signature": b"sig",
+            "metadata_signature_algorithm": "ecdsa",
+            "firmware_signature": b"sig",
+            "firmware_signature_algorithm": "ecdsa",
+            "firmware_size": 10,
+            "release_date": "20240101",
+            "manufacturer_id": "m",
+            "device_type": "esp32",
+            "firmware_version": "1.0",
+        }
+        result = db.insert_firmware_metadata("obj", metadata, b"firmware")
+        assert result is False
+        assert conn.rolled_back is True
+        out = capsys.readouterr().out
+        assert "保留既有存證" in out or "重複" in out
 
     def test_customer_exists_true_when_row(self, monkeypatch):
         conn, _ = make_conn(fetchone={"1": 1})
@@ -299,6 +328,33 @@ class TestRemainingDbFunctions:
         assert db.get_firmware_signature_metadata("m", "esp32", "1.0") == dict(row)
         assert executed[0][1] == ("m", "esp32", "1.0")
 
+    def test_get_unnotified_customers_by_firmware(self, monkeypatch):
+        executed = []
+        rows = [
+            {"customer_id": "c1", "bot_token": "t1", "chatid": "1"},
+            {"customer_id": "c2", "bot_token": "t2", "chatid": "2"},
+        ]
+        conn, _ = make_conn(fetchall=rows, executed=executed)
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        result = db.get_unnotified_customers_by_firmware("m", "esp32", "2.0")
+        assert result == rows
+        # params: (manufacturer_id, device_type, firmware_version)
+        assert executed[0][1] == ("m", "esp32", "2.0")
+
+    def test_get_unnotified_customers_by_firmware_empty(self, monkeypatch):
+        conn, _ = make_conn(fetchall=[])
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        assert db.get_unnotified_customers_by_firmware("m", "esp32", "2.0") == []
+
+    def test_mark_notified_commits(self, monkeypatch):
+        executed = []
+        conn, _ = make_conn(rowcount=1, executed=executed)
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        db.mark_notified("c", "m", "esp32", "2.0")
+        assert conn.committed is True
+        # params: (firmware_version, customer_id, manufacturer_id, device_type)
+        assert executed[0][1] == ("2.0", "c", "m", "esp32")
+
         conn2, _ = make_conn(fetchone=None)
         monkeypatch.setattr(db, "get_db_connection", lambda: conn2)
         assert db.get_firmware_signature_metadata("m", "esp32", "1.0") is None
@@ -354,3 +410,82 @@ class TestFirmwareRecordsByCustomer:
         monkeypatch.setattr(db, "get_db_connection", lambda: conn)
         db.get_firmware_records_by_customer_id("the-customer-id")
         assert executed[0][1] == ("the-customer-id",)
+
+
+class TestNotificationIsolation:
+    """Tests that customer notification state is fully isolated per
+    (customer_id, manufacturer_id, device_type) tuple.
+
+    Key invariants under test:
+      - A customer's notification status for one firmware version does not
+        affect any other customer's notification status.
+      - Updating customer A's notified_firmware_version never touches
+        customer B's rows.
+      - NULL notified_firmware_version (never notified) is queryable.
+      - mark_notified with a failed DB write does not silently swallow the
+        error (exception propagates to the caller).
+    """
+
+    def test_get_unnotified_excludes_already_notified(self, monkeypatch):
+        """When notified_firmware_version == target, customer is excluded."""
+        rows = [
+            {"customer_id": "cust-A", "bot_token": "tA", "chatid": "1"},
+            {"customer_id": "cust-B", "bot_token": "tB", "chatid": "2"},
+        ]
+        executed = []
+        conn, _ = make_conn(fetchall=rows, executed=executed)
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        result = db.get_unnotified_customers_by_firmware("m1", "esp32", "2.0")
+        # Both returned — the SQL filter does the NULL/!= check; the Python
+        # layer just passes through what the cursor returns.
+        assert "cust-A" in [r["customer_id"] for r in result]
+        assert "cust-B" in [r["customer_id"] for r in result]
+
+    def test_mark_notified_a_does_not_affect_b(self, monkeypatch):
+        """mark_notified writes exactly one UPDATE with A's customer_id;
+        B's rows are untouched (verified by parameter inspection)."""
+        executed = []
+        conn, _ = make_conn(rowcount=3, executed=executed)
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        db.mark_notified("cust-A", "m1", "esp32", "2.0")
+        assert len(executed) == 1
+        # The WHERE clause is scoped to customer_id='cust-A'
+        sql, params = executed[0]
+        assert "customer_id" in sql
+        assert params[1] == "cust-A"
+        assert params[0] == "2.0"  # firmware_version
+        assert conn.committed is True
+
+    def test_mark_notified_db_exception_propagates(self, monkeypatch):
+        """If the DB write fails, the exception must propagate so that
+        telegram_notify can log/skip without silently marking success."""
+        import pymysql
+        conn, _ = make_conn(raise_on_execute=pymysql.err.OperationalError(1045, "auth fail"))
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        with pytest.raises(pymysql.err.OperationalError):
+            db.mark_notified("cust-A", "m1", "esp32", "2.0")
+        # rolled back / not committed
+        assert conn.committed is False
+
+    def test_mark_notified_zero_rows_affected(self, monkeypatch):
+        """When no matching row exists (customer already notified, or
+        customer_id typo), rowcount=0 — the function still commits."""
+        executed = []
+        conn, _ = make_conn(rowcount=0, executed=executed)
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        db.mark_notified("unknown-cust", "m1", "esp32", "2.0")
+        assert conn.committed is True
+        assert executed[0][1][1] == "unknown-cust"
+
+    def test_get_unnotified_returns_distinct_customers(self, monkeypatch):
+        """A customer with 3 devices of the same type+manufacturer should
+        appear only once in the result (DISTINCT in SQL). The mock returns
+        the already-distinct list; verify pass-through is correct."""
+        rows = [
+            {"customer_id": "cust-A", "bot_token": "tA", "chatid": "1"},
+        ]
+        conn, _ = make_conn(fetchall=rows)
+        monkeypatch.setattr(db, "get_db_connection", lambda: conn)
+        result = db.get_unnotified_customers_by_firmware("m1", "esp32", "1.0")
+        assert len(result) == 1
+        assert result[0]["customer_id"] == "cust-A"

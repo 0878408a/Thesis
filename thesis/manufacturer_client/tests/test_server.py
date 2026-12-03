@@ -164,11 +164,15 @@ class TestUploadSuccess:
         assert received["upload_args"] == {"payload": "OK"}
 
     def test_upstream_json_passthrough(self, client, monkeypatch):
+        """
+        V2 contract: Agent upload endpoint returns 202 Accepted (not 200).
+        The Flask proxy must pass the upstream status code through unchanged.
+        """
         monkeypatch.setattr(service, "build_upload_payload", lambda *a: {"p": 1})
         monkeypatch.setattr(
             service,
             "upload_with_mtls",
-            lambda payload: _fake_json_response(status_code=200, json_data={"received": True}),
+            lambda payload: _fake_json_response(status_code=202, json_data={"status": "accepted", "metadata_id": "123"}),
         )
 
         resp = client.post(
@@ -181,8 +185,8 @@ class TestUploadSuccess:
             content_type="multipart/form-data",
         )
 
-        assert resp.status_code == 200
-        assert resp.get_json() == {"received": True}
+        assert resp.status_code == 202
+        assert resp.get_json()["status"] == "accepted"
 
     def test_upstream_non_200_status_passed_through(self, client, monkeypatch):
         monkeypatch.setattr(service, "build_upload_payload", lambda *a: {"p": 1})
@@ -205,11 +209,15 @@ class TestUploadSuccess:
         assert resp.get_json() == {"error": "upstream"}
 
     def test_upstream_json_value_error_falls_back_to_text(self, client, monkeypatch):
+        """
+        When upstream returns non-JSON body with 202 (V2 accepted contract),
+        Flask proxy falls back to response.text and still passes status through.
+        """
         monkeypatch.setattr(service, "build_upload_payload", lambda *a: {"p": 1})
         monkeypatch.setattr(
             service,
             "upload_with_mtls",
-            lambda payload: _fake_text_response(status_code=200, text="plain text body"),
+            lambda payload: _fake_text_response(status_code=202, text="plain text body"),
         )
 
         resp = client.post(
@@ -224,7 +232,7 @@ class TestUploadSuccess:
 
         # production wraps response.text via jsonify(response_data);
         # jsonify of a plain string is encoded as a JSON string value
-        assert resp.status_code == 200
+        assert resp.status_code == 202
         assert resp.get_json() == "plain text body"
 
 

@@ -1,5 +1,5 @@
 type UploadStatusProps = {
-  status: 'Ready' | 'Uploading' | 'Success' | 'Error'
+  status: 'Ready' | 'Uploading' | 'Processing' | 'Success' | 'Error'
   message: string
   objectId?: string | undefined
 }

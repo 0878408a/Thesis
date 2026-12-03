@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS `customer_device` (
   `update_method` varchar(16) NOT NULL,
   `ip_address` varchar(64) NOT NULL,
   `mac_address` varchar(17) DEFAULT NULL,
+  `notified_firmware_version` varchar(50) NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `FK_device_owner_customer_record` (`customer_id`),
   KEY `manufacturer_id_device_type` (`manufacturer_id`,`device_type`),

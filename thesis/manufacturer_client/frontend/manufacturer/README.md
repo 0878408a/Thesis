@@ -1,5 +1,7 @@
 # React + TypeScript + Vite
 
+> **定位註記（Task 4 cross-ref）**：本文件為 Vite 前端 boilerplate 說明；本專案之測試架構另見同目錄 `TEST_README.md`。
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

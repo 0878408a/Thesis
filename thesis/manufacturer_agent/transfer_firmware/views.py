@@ -3,9 +3,13 @@ from rest_framework.response import Response
 from rest_framework import status
 from .models import Manufacturer, Device, Customer
 from upload_firmware.models import FirmwareMetadata
-from django.http import FileResponse, JsonResponse
+from django.http import FileResponse, JsonResponse, HttpResponse
+import redis
+from redis.exceptions import RedisError
+from django_redis.exceptions import ConnectionInterrupted
 # download_firmware() 函式定義在 APIView() 之外，不支援 DRF 的 Response 只能用 JsonResponse
 from django.core.cache import cache
+from .redis_util import atomic_use_token
 from django.core.files.base import ContentFile
 import base64 
 import time
@@ -104,13 +108,20 @@ def generate_signed_url(manufacturer_id: str, device_type: str, firmware_version
     token = uuid.uuid4().hex
 
     # 寫入快取，讓下載 API 根據參數查詢韌體，並驗證 token 是否有效（有效期 = expires_at）
-    cache.set(token, {
-        "expires_at": expires_at,
-        "manufacturer_id": manufacturer_id,
-        "device_type": device_type,
-        "firmware_version": firmware_version
-    }, timeout=validity_seconds)
-    
+    # 以 try/except 包覆：若 Redis（或其他快取後端）寫入失敗，
+    # 回傳 None 讓呼叫端改為回傳錯誤，避免發出「快取未寫入卻已回傳」的死網址。
+    try:
+        cache.set(token, {
+            "expires_at": expires_at,
+            "manufacturer_id": manufacturer_id,
+            "device_type": device_type,
+            "firmware_version": firmware_version
+        }, timeout=validity_seconds)
+    except (RedisError, ConnectionInterrupted) as exc:
+        # 刻意不將 token 或 exc 詳細內容寫入日誌，避免洩漏一次性凭證
+        print(f"[ERROR] generate_signed_url: cache set failed: {type(exc).__name__}")
+        return None
+
     '''
         cache.set(...): Django 提供的快取系統函式，用來儲存資料。
                         預設會使用你在 settings.py 中設定的快取 backend（如：Memcached、Redis、本機記憶體等）
@@ -122,7 +133,7 @@ def generate_signed_url(manufacturer_id: str, device_type: str, firmware_version
         timeout=validity_seconds: 設定這筆快取在多少秒後自動失效（過期）
     '''
 
-    url = f"https://localhost:8000/transfer_firmware/download/{token}/"
+    url = f"{config.EXTERNAL_BASE_URL}/manufacturer/agent/transfer_firmware/download/{token}/"
     return url
 
 # 函式 def download_firmware() 定義: customer 透過 URL 請求下載韌體檔案的檢查與回傳邏輯
@@ -141,7 +152,15 @@ def download_firmware(request, token):
             ...
         }
     '''
-    payload = cache.get(token)
+    # 以 try/except 包覆：若 Redis（或其他快取後端）發生錯誤，
+    # 回傳 503（Service Unavailable），避免未捕獲的例外變成 500。
+    # 註：django_redis 會把 raw redis.exceptions.ConnectionError 包在
+    # ConnectionInterrupted 裡，因此需同時捕獲 RedisError 與 ConnectionInterrupted。
+    try:
+        payload = cache.get(token)
+    except (RedisError, ConnectionInterrupted) as exc:
+        return HttpResponse("Cache service unavailable", status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
     if not payload:
         return JsonResponse({"message": "無效或已過期的 URL"}, status=status.HTTP_403_FORBIDDEN)
 
@@ -158,12 +177,14 @@ def download_firmware(request, token):
         當 token 被使用 "used_token:abc123" → True
         避免 URL 被重複使用 
     '''
-    used_key = f"used_token:{token}"
-    if cache.get(used_key):
-        return JsonResponse({"message":"該 URL 已被使用"}, status=status.HTTP_403_FORBIDDEN)
-
-    # 一旦確認 URL 可被下載，就馬上標記為已使用
-    cache.set(used_key, True, timeout=3600)  # 設定 1 小時內都不能重用這個 token
+    # 原子化檢查與標記一次性 token
+    # Redis（或其他快取後端）故障時回 503，避免洩漏實作細節
+    try:
+        # TTL 與原先設定相同：1 小時 (3600 秒)
+        if not atomic_use_token(token, ttl=3600):
+            return JsonResponse({"message":"該 URL 已被使用"}, status=status.HTTP_403_FORBIDDEN)
+    except (RedisError, ConnectionInterrupted):
+        return HttpResponse("Cache service unavailable", status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
     # 根據 payload 決定 firmware 檔案
     # 從 payload 中提取查詢條件
@@ -173,6 +194,11 @@ def download_firmware(request, token):
 
     # 從 DB 查詢 FirmwareMetadata
     manufacturer = Manufacturer.objects.filter(manufacturer_id=manufacturer_id).first()
+    # 防護：token payload 中的 manufacturer_id 可能已不存在於資料庫，
+    # 若 manufacturer 為 None，直接回 404，避免下方解參考時 AttributeError 變成 500
+    if not manufacturer:
+        return JsonResponse({"message": "找不到對應的韌體資料"}, status=status.HTTP_404_NOT_FOUND)
+
     metadata = FirmwareMetadata.objects.filter(
          manufacturer_id=manufacturer.manufacturer_id,
         device_type=device_type,
@@ -333,11 +359,15 @@ class FirmwareDownloadRequestAPIView(APIView):
             return response_with_signature("數位簽章驗證失敗", 4012)
             
         # 回傳一次性url
+        # generate_signed_url 在快取寫入失敗（Redis 故障等）時會回傳 None，
+        # 此時不能發出死網址，改回錯誤回應
         download_url = generate_signed_url(
             manufacturer_id=manufacturer.manufacturer_id,
             device_type=device.device_type,
             firmware_version=firmware_version
         )
+        if not download_url:
+            return response_with_signature("下載網址產生失敗，請稍後再試", 5003)
 
         # 成功回應
         return response_with_signature(

@@ -23,6 +23,7 @@ export type FirmwareMetadataRecord = {
  */
 type HistoryApiRecord = {
   object_id: string
+  status?: 'accepted' | 'success' | 'failed'
   metadata_id: number
   firmware_version: string
   device_type: string
@@ -135,11 +136,14 @@ function FirmwareHistory() {
             releaseDate: formatReleaseDate(item.release_date),
 
             /*
-             * History API 的每一筆資料
-             * 已經存在 SubmitBlockRecord，
-             * 因此目前顯示為 Uploaded。
+             * History API reports the durable IOTA submission state.
              */
-            uploadStatus: 'Uploaded',
+            uploadStatus:
+              item.status === 'accepted'
+                ? 'Pending'
+                : item.status === 'failed'
+                  ? 'Failed'
+                  : 'Uploaded',
 
             objectId: item.object_id,
           }))
@@ -164,6 +168,18 @@ function FirmwareHistory() {
 
     fetchHistory()
   }, [page, refreshKey])
+
+  useEffect(() => {
+    if (!records.some((record) => record.uploadStatus === 'Pending')) {
+      return
+    }
+
+    const interval = window.setInterval(() => {
+      setRefreshKey((current) => current + 1)
+    }, 3000)
+
+    return () => window.clearInterval(interval)
+  }, [records])
 
   return (
     <section className="panel">

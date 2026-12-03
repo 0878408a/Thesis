@@ -15,6 +15,24 @@ To run (V2 local env, thesis-mariadb running):
 
 All models are managed=False; the test DB must already have the schema.
 Both v2_concurrency_test_db and test_v2_concurrency_test_db are pre-created on local MySQL.
+
+NOTE (Round 10.8-F-C-Audit-2): This module is now collected by the
+unified Django test runner entry point::
+
+    python manage.py test upload_firmware.tests_concurrency --keepdb
+
+A standalone ``python -m pytest`` execution is also supported: the
+project-level ``conftest.py`` (thesis/manufacturer_agent/conftest.py)
+forces ``core.test_settings``, calls ``django.setup()``, and runs the
+live DB guard before any test is collected — so the standalone path is
+DB-safe without any module-level bootstrap changes. (This module's own
+``os.environ`` settings override is kept as a second, independent layer
+of defense.)
+
+To run standalone (thesis-mariadb running, thesis_manufacturer_test exists):
+    cd thesis/manufacturer_agent
+    python init_test_db.py
+    python -m pytest upload_firmware/tests_concurrency.py -v -s
 """
 import sys
 import os
@@ -22,43 +40,50 @@ import base64
 import concurrent.futures
 from datetime import datetime, timezone
 from pathlib import Path
+from dotenv import load_dotenv
 
 # Make the thesis/ root importable so that 'shared' resolves
 _THIS_DIR = Path(__file__).resolve().parent.parent.parent  # thesis/
 sys.path.insert(0, str(_THIS_DIR))
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
+# ---- Round 10.8-F-C: dedicated test DB isolation ----
+# Use the dedicated test settings module. It hard-codes the test DB name
+# (thesis_manufacturer_test), removes TEST.MIRROR, and runs the
+# settings-level DB safety guard at import time. No os.environ DB_NAME
+# mutation is used here, so there is no late-override fragility.
+os.environ["DJANGO_SETTINGS_MODULE"] = "core.test_settings"
 
 import django
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import serialization
 
-# ---- Test database: local MySQL on 127.0.0.1:3306 (root) ----
-# The local Windows mysqld (PID owning 3306) is used; thesis-mariadb is not reachable.
-# Both v2_concurrency_test_db and test_v2_concurrency_test_db are pre-created.
-# The local test DB password is provided via the DB_PASSWORD environment variable;
-# it is intentionally not hardcoded in this file.
-if os.environ.get("DB_PASSWORD") is None:
-    raise RuntimeError(
-        "DB_PASSWORD environment variable is required to run this test; "
-        "export DB_PASSWORD before running (e.g. `export DB_PASSWORD='...'`)."
-    )
-os.environ.setdefault("DB_ENGINE", "django.db.backends.mysql")
-os.environ.setdefault("DB_NAME", "v2_concurrency_test_db")
-os.environ.setdefault("DB_USER", "root")
-os.environ.setdefault("DB_HOST", "127.0.0.1")
-os.environ.setdefault("DB_PORT", "3306")
-os.environ.setdefault("DB_INIT_COMMAND", "SET sql_mode='STRICT_TRANS_TABLES'")
-os.environ.setdefault("DB_CHARSET", "utf8mb4")
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings")
-os.environ.setdefault("DJANGO_SECRET_KEY", "test-secret-key")
-os.environ.setdefault("DJANGO_DEBUG", "True")
-os.environ.setdefault("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
-
 django.setup()
+
+# ---- DB Safety Guard: verify the LIVE connection before any test runs ----
+from core.test_db_guard import (  # noqa: E402
+    DbGuardError,
+    ensure_test_schema,
+    validate_live_connection,
+)
+
+try:
+    _confirmed_db = validate_live_connection()
+    ensure_test_schema()  # no-op when schema already exists (idempotent DDL)
+    print(f"[test_db_guard] live test DB confirmed: {_confirmed_db}")
+except DbGuardError as _guard_err:
+    print(f"\nDB SAFETY GUARD ABORTED TEST RUN:\n{_guard_err}\n")
+    raise
 
 from django.test import TestCase, TransactionTestCase, Client
 from django.db import connection
-from upload_firmware.models import FirmwareMetadata, Manufacturer, Device
+from upload_firmware.models import (
+    FirmwareMetadata,
+    Manufacturer,
+    Device,
+    SubmitBlockRecord,
+)
 import upload_firmware.views as views_module
 
 # ---- Fixtures: load real ECDSA key + cert from thesis tree ----
@@ -115,13 +140,39 @@ class V2ConcurrencyTestBase(TransactionTestCase):
     """
 
     def setUp(self):
-        # Clean up any prior test rows (idempotent)
+        # Clean up any prior test rows scoped to this test's (manufacturer, device_type).
+        # FK order (respecting DB constraints, not Django model relations):
+        #   submit_block_record ──CASCADE──> firmwaremetadata ──NO ACTION──> device ──CASCADE──> manufacturer
+        #
+        # 1. Delete SubmitBlockRecord rows that point to our firmwaremetadata rows.
+        # 2. Delete ALL firmwaremetadata rows for this (manufacturer, device_type)
+        #    pair — NOT just the single firmware_version, because the DB has a
+        #    composite FK firmwaremetadata(manufacturer_id, device_type) → device(manufacturer_id, device_type)
+        #    and residual rows from other tests or previous runs may block device deletion.
+        # 3. Delete the Device row.
+        # 4. Delete the Manufacturer row.
+
+        # 1. submit_block_record → firmwaremetadata (CASCADE in DB, but be explicit)
+        SubmitBlockRecord.objects.filter(
+            metadata_id__in=FirmwareMetadata.objects.filter(
+                manufacturer_id=MANUFACTURER_ID,
+                device_type=DEVICE_TYPE,
+            ).values_list("id", flat=True)
+        ).delete()
+
+        # 2. firmwaremetadata for this manufacturer + device_type (all versions)
         FirmwareMetadata.objects.filter(
             manufacturer_id=MANUFACTURER_ID,
             device_type=DEVICE_TYPE,
-            firmware_version=FIRMWARE_VERSION,
         ).delete()
-        Device.objects.filter(device_type=DEVICE_TYPE).delete()
+
+        # 3. device
+        Device.objects.filter(
+            manufacturer_id=MANUFACTURER_ID,
+            device_type=DEVICE_TYPE,
+        ).delete()
+
+        # 4. manufacturer
         Manufacturer.objects.filter(manufacturer_id=MANUFACTURER_ID).delete()
 
         # manufacturer_cert is BinaryField → store PEM bytes
@@ -177,8 +228,8 @@ class V2ConcurrencyTest(V2ConcurrencyTestBase):
         for code in results:
             status_counts[code] = status_counts.get(code, 0) + 1
 
-        # Exactly 1 success (200/201), 19 conflict 409
-        successes = status_counts.get(200, 0) + status_counts.get(201, 0)
+        # Exactly 1 accepted submission (202), 19 conflict 409s
+        successes = status_counts.get(202, 0)
         self.assertEqual(
             successes, 1,
             f"Expected exactly 1 success, got status distribution: {status_counts}",
@@ -216,8 +267,8 @@ class V2ConflictTest(V2ConcurrencyTestBase):
             client = Client()
             p1 = self._build_signed_payload()
             r1 = client.post("/upload_firmware/upload/", p1, content_type="application/json")
-            self.assertIn(
-                r1.status_code, (200, 201),
+            self.assertEqual(
+                r1.status_code, 202,
                 f"First upload should succeed, got {r1.status_code}: {r1.content[:300]}",
             )
 

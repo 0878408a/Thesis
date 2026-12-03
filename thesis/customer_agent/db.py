@@ -57,6 +57,10 @@ def firmware_exists(manufacturer_id, device_type, firmware_version):
 
 # 寫入查詢結果至 firmwaremetadata 表格
 def insert_firmware_metadata(object_id, metadata, firmware_data=b""):
+    """寫入 firmwaremetadata；若業務鍵 (manufacturer, device_type, firmware_version)
+    已存在（重複上鏈事件或多 Pod 競爭），不覆寫既有存證，改為回傳 False。
+    正常寫入成功回傳 True。
+    """
     with get_db_connection() as conn:
         with conn.cursor() as cursor:
             sql = """
@@ -68,36 +72,76 @@ def insert_firmware_metadata(object_id, metadata, firmware_data=b""):
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """
             # 會在執行時再填入對應的參數，這裡的 %s 會被後面的 tuple 中的值按順序填入
-            cursor.execute(sql, (
-                object_id,
-                bytes(metadata['metadata_signature']),
-                metadata['metadata_signature_algorithm'],
-                bytes(metadata['firmware_signature']),
-                metadata['firmware_signature_algorithm'],
-                metadata['firmware_size'],
-                metadata['release_date'],
-                metadata['manufacturer_id'],
-                metadata['device_type'],
-                metadata['firmware_version'],
-                firmware_data
-            ))
+            try:
+                cursor.execute(sql, (
+                    object_id,
+                    bytes(metadata['metadata_signature']),
+                    metadata['metadata_signature_algorithm'],
+                    bytes(metadata['firmware_signature']),
+                    metadata['firmware_signature_algorithm'],
+                    metadata['firmware_size'],
+                    metadata['release_date'],
+                    metadata['manufacturer_id'],
+                    metadata['device_type'],
+                    metadata['firmware_version'],
+                    firmware_data
+                ))
+            except pymysql.err.IntegrityError:
+                # 重複事件 / 業務鍵衝突：保留既有韌體存證，不覆寫
+                # 注意: object_id 是 PK，重放同一 object 亦屬正常冪等
+                conn.rollback()
+                print(
+                    f"[insert_firmware_metadata] 重複事件/業務鍵衝突，保留既有存證: "
+                    f"{metadata.get('manufacturer_id')}/{metadata.get('device_type')}"
+                    f"/{metadata.get('firmware_version')}"
+                )
+                return False
         conn.commit()
         # 提交事務，確保資料寫入資料庫
+        return True
 
-# 根據廠商 ID 取得憑證（bytes 格式）
-def get_manufacturer_cert(manufacturer_id):
+def get_unnotified_customers_by_firmware(manufacturer_id, device_type, firmware_version):
+    """回傳「尚未收到某 firmware_version 通知」的客戶。
+
+    依 customer_device.notified_firmware_version 判斷：
+    只有當該 (customer, manufacturer, device_type) 裝置的
+    notified_firmware_version 不等於目標版本（NULL 或舊版本）時，
+    該 customer 才會被列入待通知清單。以 customer_id 去重，避免
+    同一 customer 的多台裝置重複通知。
+    """
+    with get_db_connection() as conn:
+        with conn.cursor() as cursor:
+            sql = """
+                SELECT DISTINCT c.customer_id, c.bot_token, c.chatid
+                FROM customer_device cd
+                JOIN customer c ON cd.customer_id = c.customer_id
+                WHERE cd.manufacturer_id = %s
+                  AND cd.device_type = %s
+                  AND (cd.notified_firmware_version IS NULL
+                       OR cd.notified_firmware_version != %s)
+            """
+            cursor.execute(sql, (manufacturer_id, device_type, firmware_version))
+            return cursor.fetchall()
+
+def mark_notified(customer_id, manufacturer_id, device_type, firmware_version):
+    """Telegram 通知成功後，將該 customer 在此 (manufacturer, device_type)
+    下所有裝置行的 notified_firmware_version 更新為 firmware_version。
+
+    此操作與「裝置實際安裝版本」(customer_device.firmware_version) 完全獨立，
+    專門用來區分「客戶已收到哪個版本的通知」。
+    """
     with get_db_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute("""
-                SELECT manufacturer_cert FROM manufacturer
-                WHERE manufacturer_id = %s
-                """, (manufacturer_id,))
-                # 使用 %s 佔位符來避免 SQL 注入攻擊，%s會被後面的 manufacturer_id 參數替換
-            result = cursor.fetchone()
-            return result["manufacturer_cert"] if result else None
-            # 取得查詢結果的第一筆資料，若沒有找到則回傳 None
+                UPDATE customer_device
+                SET notified_firmware_version = %s
+                WHERE customer_id = %s
+                  AND manufacturer_id = %s
+                  AND device_type = %s
+            """, (firmware_version, customer_id, manufacturer_id, device_type))
+        conn.commit()
 
-# 找出擁有某個 manufacturer_id 的 device_type，但尚未更新為某個 firmware_version 的所有客戶
+# webhook 按下按鈕後，查詢 customer 的 chat_id 和 bot_token
 def get_customers_by_firmware(manufacturer_id, device_type, firmware_version):
     with get_db_connection() as conn:
         with conn.cursor() as cursor:
@@ -230,6 +274,11 @@ def get_firmware_signature_metadata(manufacturer_id, device_type, firmware_versi
 
 # 查詢特定 manufacturer_id 的 manufacturer_cert
 def get_manufacturer_cert(manufacturer_id):
+    """回傳指定 manufacturer 的憑證 (bytes)。
+
+    找不到對應 manufacturer 時 raise ValueError（既有測試與 pipeline
+    皆依此行為：憑證缺失該事件即中斷並跳過，不寫入 firmwaremetadata）。
+    """
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:

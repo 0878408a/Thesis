@@ -4,7 +4,7 @@ import FirmwareHistory from './components/FirmwareHistory'
 import FirmwareUpload from './components/FirmwareUpload'
 import UploadStatus from './components/UploadStatus'
 
-type FirmwareStatus = 'Ready' | 'Uploading' | 'Success' | 'Error'
+type FirmwareStatus = 'Ready' | 'Uploading' | 'Processing' | 'Success' | 'Error'
 type ValidationErrors = Partial<Record<'version' | 'deviceType' | 'file', string>>
 
 type SelectedFirmwareFile = {
@@ -153,13 +153,18 @@ function App() {
         response.ok &&
         (uploadResult === undefined || uploadResult === 1)
       ) {
-        setStatus('Success')
+        const submissionStatus = payload.status
+        const accepted = submissionStatus === 'accepted'
+        const failed = submissionStatus === 'failed'
+        setStatus(accepted ? 'Processing' : failed ? 'Error' : 'Success')
 
         setStatusMessage(
           typeof payload.Message === 'string' &&
             payload.Message.trim()
             ? payload.Message
-            : 'Firmware has been uploaded successfully.',
+            : accepted
+              ? 'Firmware upload accepted; IOTA submission is pending.'
+              : 'Firmware has been uploaded successfully.',
         )
 
         /*

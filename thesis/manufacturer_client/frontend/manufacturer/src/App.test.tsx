@@ -193,10 +193,14 @@ describe('App', () => {
 
   // ── API flow tests ───────────────────────────────────────────────────────────
 
-  it('successfully uploads firmware on POST /internal/manufacturer/upload', async () => {
+  it('shows accepted firmware uploads as Processing', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ UploadResult: 1, Message: 'Firmware uploaded successfully' }),
+      json: async () => ({
+        UploadResult: 1,
+        status: 'accepted',
+        Message: 'Firmware upload accepted; IOTA submission is pending.',
+      }),
     })
 
     render(<App />)
@@ -225,10 +229,10 @@ describe('App', () => {
     })
 
     await waitFor(() => {
-      // Check that status shows Success class and contains the message
+      // The API accepted the upload; IOTA has not completed yet.
       const statusSpan = screen.getByTestId('upload-status').querySelector('span')
-      expect(statusSpan).toHaveClass('Success')
-      expect(statusSpan).toHaveTextContent('Firmware uploaded successfully')
+      expect(statusSpan).toHaveClass('Processing')
+      expect(statusSpan).toHaveTextContent('IOTA submission is pending')
     })
   })
 
@@ -422,6 +426,70 @@ describe('App', () => {
       expect(keys).not.toContain('manufacturer_id')
       expect(keys).not.toContain('release_date')
       expect(keys).not.toContain('signature_algorithm')
+    })
+  })
+
+  // ── Edge case: whitespace-only version is treated as empty ──────────────
+
+  it('disables upload button when version is only whitespace', () => {
+    render(<App />)
+    const versionInput = screen.getByTestId('version-input')
+    fireEvent.change(versionInput, { target: { value: '   ' } })
+    expect(screen.getByTestId('upload-button')).toBeDisabled()
+  })
+
+  // ── Edge case: fetch resolves with empty JSON body ───────────────────────
+
+  it('does not crash when API returns empty JSON object', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({}),
+    })
+
+    render(<App />)
+    const versionInput = screen.getByTestId('version-input')
+    fireEvent.change(versionInput, { target: { value: 'v1.0.0' } })
+    const fileInput = screen.getByTestId('file-input')
+    const file = new File(['c'], 'fw.bin', { type: 'application/octet-stream' })
+    await userEvent.upload(fileInput, file)
+    await userEvent.click(screen.getByTestId('upload-button'))
+
+    // Should not throw; the status area should render something
+    await waitFor(() => {
+      expect(screen.getByTestId('upload-status')).toBeInTheDocument()
+    })
+  })
+
+  // ── Edge case: UploadResult = 0 (business failure) → generic error ─────
+
+  it('shows generic error when UploadResult is 0 and HTTP is 200', async () => {
+    // The App code: if response.ok && uploadResult is 0, it falls through
+    // to setStatus('Error') and since response.status is 200, it shows
+    // 'Upload failed. Please check the form and retry.'
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        UploadResult: 0,
+        Message: 'Firmware signature verification failed',
+        Errorcode: 1012,
+      }),
+    })
+
+    render(<App />)
+    const versionInput = screen.getByTestId('version-input')
+    fireEvent.change(versionInput, { target: { value: 'v1.0.0' } })
+    const fileInput = screen.getByTestId('file-input')
+    const file = new File(['c'], 'fw.bin', { type: 'application/octet-stream' })
+    await userEvent.upload(fileInput, file)
+    await userEvent.click(screen.getByTestId('upload-button'))
+
+    await waitFor(() => {
+      const statusSpan = screen.getByTestId('upload-status').querySelector('span')
+      expect(statusSpan).toHaveClass('Error')
+      expect(statusSpan).toHaveTextContent(
+        'Upload failed. Please check the form and retry.',
+      )
     })
   })
 })

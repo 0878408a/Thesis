@@ -101,13 +101,14 @@ PORT = 8000
 #   UPLOAD_URL  : 預設 https://localhost/upload_firmware/upload/
 #   HISTORY_URL : 預設 https://localhost/upload_firmware/history/
 # 未設定時保留原 host 開發行為; Docker compose 中由 env 覆蓋。
-UPLOAD_URL = os.environ.get(
+EXTERNAL_BASE_URL = os.getenv("EXTERNAL_BASE_URL", "https://nginx:8443")
+UPLOAD_URL = os.getenv(
     "UPLOAD_URL",
-    f"https://localhost:8443/upload_firmware/upload/",
+    f"{EXTERNAL_BASE_URL}/upload_firmware/upload/",
 )
-HISTORY_URL = os.environ.get(
+HISTORY_URL = os.getenv(
     "HISTORY_URL",
-    f"https://localhost:8443/upload_firmware/history/",
+    f"{EXTERNAL_BASE_URL}/upload_firmware/history/",
 )
 
 # =========================================================

@@ -167,6 +167,47 @@ describe('FirmwareHistory', () => {
     })
   })
 
+  it('shows accepted and failed IOTA submissions without object links', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          {
+            object_id: '',
+            status: 'accepted',
+            metadata_id: 3,
+            firmware_version: 'v2.0.0',
+            device_type: 'esp32',
+            firmware_size: 512,
+            release_date: 3820540800,
+            submit_block_result: '{"status":"accepted"}',
+          },
+          {
+            object_id: '',
+            status: 'failed',
+            metadata_id: 4,
+            firmware_version: 'v2.1.0',
+            device_type: 'esp32',
+            firmware_size: 256,
+            release_date: 3820627200,
+            submit_block_result: '{"status":"failed"}',
+          },
+        ],
+      }),
+    })
+
+    render(<FirmwareHistory />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Pending')).toBeInTheDocument()
+      expect(screen.getByText('Failed')).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /pending:/i })).not.toBeInTheDocument()
+    })
+  })
+
   it('calls fetch with correct page parameter on initial load', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,

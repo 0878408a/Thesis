@@ -2,7 +2,10 @@ import requests
 import json
 from db import get_all_devices, firmware_exists, insert_firmware_metadata, get_manufacturer_cert
 from verify import verify_signature
-from telegram_notify import notify_customers
+from telegram_notify import notify_customers, notify_customers_by_version
+
+# IOTA JSON-RPC 請求 timeout（秒）。避免單一慢請求卡住整個 3s 背景輪詢批次。
+IOTA_REQUEST_TIMEOUT = 30
 
 # 函式定義: def vector_u8_to_hex_string(): 將 vector<u8> 轉換為十六進位表示的字串，用於顯示 object_id
 def vector_u8_to_hex_string(vector_u8):
@@ -47,7 +50,7 @@ def query_events():
         "Content-Type": "application/json"
     }
     # 發出 POST 請求
-    response = requests.post(url, headers=headers, json=payload)
+    response = requests.post(url, headers=headers, json=payload, timeout=IOTA_REQUEST_TIMEOUT)
     # 把 HTTP 回應的 json 物件解析成 Python dict
     data = response.json()
     
@@ -98,7 +101,7 @@ def query_object_by_id(object_id_hex):
     headers = {
         "Content-Type": "application/json"
     }
-    response = requests.post(url, headers=headers, json=payload)
+    response = requests.post(url, headers=headers, json=payload, timeout=IOTA_REQUEST_TIMEOUT)
     # 把 HTTP 回應的 json 物件解析成 Python dict
     obj_data = response.json()
 
@@ -139,104 +142,108 @@ def query_object_by_id(object_id_hex):
     }
     return decoded
 
+def _process_event(event):
+    """處理單一上鏈事件：查 metadata、驗章、寫 DB、通知。
+
+    行為修正（相對舊版）：
+    - 依 object_id 冪等去重（同批次內同一 object 只處理一次）
+    - 驗章成功後，先尝试 insert_firmware_metadata；
+      若該版本「已存在」(firmware_exists=True) 亦仍觸發通知補發，
+      因為 notification 狀態由 notified_firmware_version 獨立追蹤
+    - 單一事件的例外不外洩，避免中斷整批輪詢（由呼叫端 try/except 包裹）
+
+    回傳 True 代表「已寫入或已存在且通知已觸發」，False 代表「驗章失敗 / 無憑證」。
+    """
+    mfr = event["manufacturer_id"]
+    dev = event["device_type"]
+    ver = event["firmware_version"]
+
+    # 查上鏈物件 metadata
+    metadata = query_object_by_id(event["object_id"])
+    if not metadata:
+        print(f"[{event['object_id']}] 查無上鏈 metadata，跳過")
+        return False
+
+    # 查憑證（缺憑證會 raise ValueError；由呼叫端捕獲並跳過該事件）
+    cert = get_manufacturer_cert(mfr)
+
+    # 驗章
+    if not verify_signature(metadata, cert, "metadata_signature", metadata["metadata_signature"]):
+        print(f"驗章失敗:韌體版本 {ver} (object_id={event['object_id']})")
+        return False
+
+    # 寫入 DB（已存在 / 業務鍵衝突時回傳 False，但不影響通知）
+    inserted = insert_firmware_metadata(event["object_id"], metadata)
+    if inserted:
+        print(f"成功寫入 DB: {ver}")
+    else:
+        print(f"[{ver}] 已存在於 DB，跳過寫入（不覆寫既有存證）")
+
+    # 一律觸發通知補發（由 notified_firmware_version 過濾，避免重複）
+    notify_customers(metadata)
+    return True
+
+
 def run_query_pipeline():
-    
     # 從 db 取得所有已註冊的 devices
     devices = get_all_devices()
     print(f"比對事件中...")
-    all_events = query_events()  
 
-    # 比對每個 manufacturer_id 的 device_type 是否有不存在 db 中的 firmware_version
+    # 抓一次 IOTA 事件清單（同批次去重 object_id 避免重複處理）
+    all_events = query_events()
+
+    # 對每個 (manufacturer, device_type) 比對上鏈事件中「尚未見過」的版本
+    processed_object_ids = set()
     for device in devices:
-        print(f"\n檢查裝置: {device['manufacturer_id']} / {device['device_type']}")
-        
-        matching_events = [
-            # 從 query 下來的 all_events 中篩選出符合條件的事件
-            ev for ev in all_events
-            if ev["manufacturer_id"] == device["manufacturer_id"] and
-               ev["device_type"] == device["device_type"] and
-               not firmware_exists(ev["manufacturer_id"], ev["device_type"], ev["firmware_version"])
-        ]
+        mfr = device["manufacturer_id"]
+        dev = device["device_type"]
+        print(f"\n檢查裝置: {mfr} / {dev}")
 
+        matching_events = [
+            ev for ev in all_events
+            if ev["manufacturer_id"] == mfr and
+               ev["device_type"] == dev and
+               ev["object_id"] not in processed_object_ids
+        ]
         if not matching_events:
-            print("無新版本，略過")
+            print("無待處理事件，略過")
             continue
 
         for event in matching_events:
-            print(f"發現新版本: {event['firmware_version']}，查詢 metadata...")
-            # 若有新版本，則透過 object_id 查詢 metadata
-            metadata = query_object_by_id(event["object_id"])
-            # 從 db 取得 manufacturer_cert
-            cert = get_manufacturer_cert(metadata["manufacturer_id"])
-            if not cert:
-                print(f"找不到憑證: {metadata['manufacturer_id']}")
+            # 依 object_id 去重，同一批次內只處理一次
+            processed_object_ids.add(event["object_id"])
+            # 依 (mfr, dev, version) 判斷是否需要「寫入」DB
+            already_in_db = firmware_exists(mfr, dev, event["firmware_version"])
+            if already_in_db:
+                print(
+                    f"[{mfr}/{dev}/v{event['firmware_version']}] "
+                    f"已存在於 DB，跳過寫入；通知補發仍依 notified_firmware_version 判定"
+                )
+                # 已存在時仍需觸發通知補發（由 notified_firmware_version 過濾）；
+                # 不能直接 continue，否則失敗通知將永遠沒有機會重試。
+                # 注意: 此分支不驗章 / 不查憑證（已驗過一次），直接通知。
+                try:
+                    notify_customers_by_version(mfr, dev, event["firmware_version"])
+                except Exception as e:
+                    print(f"[{event['object_id']}] 通知補發失敗，跳過: {e}")
                 continue
-            
-            # print(f"[DEBUG] metadata_signature type = {type(metadata['metadata_signature'])}")
-            # print(f"[DEBUG] metadata_signature = {metadata['metadata_signature'][:30]}...")
+            print(f"發現新版本: {event['firmware_version']}，查詢 metadata...")
+            # 單事件獨立 try/except：該筆失敗不中斷其餘事件
+            try:
+                _process_event(event)
+            except ValueError as e:
+                # get_manufacturer_cert 缺憑證時
+                print(f"[{event['object_id']}] 無對應 manufacturer 憑證，跳過: {e}")
+            except Exception as e:
+                print(f"[{event['object_id']}] 事件處理失敗，跳過: {e}")
 
-            # 呼叫 verify_signature() 驗證 metadata 的簽章
-            if verify_signature(metadata, cert, "metadata_signature", metadata["metadata_signature"]):
-                insert_firmware_metadata(event["object_id"], metadata)
-                print(f"成功寫入 DB: {metadata['firmware_version']}")
-                
-                # 呼叫 Telegram 通知
-                notify_customers(metadata)
-                
-            else:
-                print(f"驗章失敗:韌體版本 {metadata['firmware_version']}")
+    print("批次處理完成")
 
-# 主流程
+
+# 主流程：直接 python query.py 也走同一支 run_query_pipeline()
 if __name__ == "__main__":
-    
-    # 從 db 取得所有已註冊的 devices
-    devices = get_all_devices()
-    print(f"查詢全部事件中...")
-    all_events = query_events()  
-
-    # 比對每個 manufacturer_id 的 device_type 是否有不存在 db 中的 firmware_version
-    for device in devices:
-        print(f"\n檢查裝置: {device['manufacturer_id']} / {device['device_type']}")
-        
-        matching_events = [
-            # 從 query 下來的 all_events 中篩選出符合條件的事件
-            ev for ev in all_events
-            if ev["manufacturer_id"] == device["manufacturer_id"] and
-               ev["device_type"] == device["device_type"] and
-               not firmware_exists(ev["manufacturer_id"], ev["device_type"], ev["firmware_version"])
-        ]
-
-        if not matching_events:
-            print("無新版本，略過")
-            continue
-
-        for event in matching_events:
-            print(f"發現新版本: {event['firmware_version']}，查詢 metadata...")
-            # 若有新版本，則透過 object_id 查詢 metadata
-            metadata = query_object_by_id(event["object_id"])
-            # 從 db 取得 manufacturer_cert
-            cert = get_manufacturer_cert(metadata["manufacturer_id"])
-            if not cert:
-                print(f"找不到憑證: {metadata['manufacturer_id']}")
-                continue
-            
-            # print(f"[DEBUG] metadata_signature type = {type(metadata['metadata_signature'])}")
-            # print(f"[DEBUG] metadata_signature = {metadata['metadata_signature'][:30]}...")
-
-            # 呼叫 verify_signature() 驗證 metadata 的簽章
-            if verify_signature(metadata, cert, "metadata_signature", metadata["metadata_signature"]):
-                insert_firmware_metadata(event["object_id"], metadata)
-                print(f"成功寫入 DB: {metadata['firmware_version']}")
-                
-                # 呼叫 Telegram 通知
-                notify_customers(metadata)
-                
-            else:
-                print(f"驗章失敗:韌體版本 {metadata['firmware_version']}")
-
-                
-                
-    #### debug 用：查詢事件，顯示 object_id，查詢對應 FirmwareMetadata 物件 ####
+    # 保持所有入口（background 3s thread / script / manual test）共用同一段邏輯
+    run_query_pipeline()
 
     event_results = query_events()
     for event in event_results:

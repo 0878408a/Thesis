@@ -1,8 +1,11 @@
 import threading
 import time
 import os
+import subprocess
+import sys
 from webhook import app as webhook_app
 from query import run_query_pipeline  
+from leader_election import K8sLeaderElector
 import socket
 from zeroconf import Zeroconf, ServiceInfo
 import socket, ssl
@@ -80,24 +83,35 @@ def run_device_server():
     httpd.serve_forever()
 
 def run_public_server():
-    print(f"public HTTPS server 啟動於 https://0.0.0.0:{PUBLIC_PORT}")
-    httpd = make_server(
-        '0.0.0.0',
-        PUBLIC_PORT,
-        webhook_app,
-        ssl_context=create_public_context()
-    )
-    httpd.serve_forever()
+    # V2 Performance Fix: Use Gunicorn multi-worker HTTP server for public port.
+    # Nginx terminates HTTPS and proxies to this plain HTTP backend.
+    # This eliminates:
+    #   1. Werkzeug single-threaded bottleneck
+    #   2. Double-TLS overhead (Nginx→backend)
+    workers = int(os.getenv("GUNICORN_WORKERS", "4"))
+    print(f"public HTTP server 啟動於 http://0.0.0.0:{PUBLIC_PORT} (gunicorn, {workers} workers)")
+    subprocess.run([
+        sys.executable, "-m", "gunicorn",
+        "--bind", f"0.0.0.0:{PUBLIC_PORT}",
+        "--workers", str(workers),
+        "--timeout", "60",
+        "--access-logfile", "-",
+        "--error-logfile", "-",
+        "webhook:app",
+    ], check=False)
 
 # 每 3 秒對 iota 定期執行 query 任務
+# 透過 K8s Lease leader election 決定「哪個 Pod 執行」：
+#   - leader Pod：執行 run_query_pipeline 3s 循環
+#   - 非 leader Pod：跳過該循環，但仍提供 Gunicorn + mTLS API 服務
+#   - LEADER_ELECTION_ENABLED=0 或無 kubernetes 套件時：單例模式，自己即 leader
 def run_periodic_query():
-    while True:
-        try:
-            print("開始查詢上鏈事件紀錄...")
-            run_query_pipeline()
-        except Exception as e:
-            print(f"[ERROR] 查詢上鏈事件紀錄時發生例外: {e}")
-        time.sleep(3)  # 等待 3 秒再執行下一次
+    elector = K8sLeaderElector()
+    elector.start()
+    try:
+        elector.run_polling_forever(run_query_pipeline, interval_seconds=3)
+    finally:
+        elector.stop()
 
 # 取得本機 LAN IP 的函式
 def get_local_ip():

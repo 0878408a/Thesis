@@ -22,6 +22,9 @@ _ENABLE_MTLS = os.environ.get("ENABLE_MTLS", "0") == "1"
 
 
 def main():
+    django_setup()
+    call_command("migrate", run_syncdb=True, verbosity=0, interactive=False)
+
     if _ENABLE_MTLS:
         from shared.config import (
             MANUFACTURER_AGENT_PRIVATE_KEY_PATH,
@@ -42,8 +45,6 @@ def main():
             context.verify_mode = ssl.CERT_REQUIRED
             return context
 
-        django_setup()
-        call_command("migrate", run_syncdb=True, verbosity=0, interactive=False)
         application = get_wsgi_application()
         run_simple(
             hostname=HOST,
@@ -52,15 +53,32 @@ def main():
             ssl_context=create_ssl_context(),
         )
     else:
-        print("Starting Manufacturer Agent (plain HTTP)")
-        print(f"Listening on http://{HOST}:{PORT}")
-        django_setup()
-        call_command("migrate", run_syncdb=True, verbosity=0, interactive=False)
-        application = get_wsgi_application()
-        run_simple(
-            hostname=HOST,
-            port=PORT,
-            application=application,
+        workers = int(os.environ.get("GUNICORN_WORKERS", "2"))
+        print(
+            f"Starting Manufacturer Agent (Gunicorn, {workers} workers) "
+            f"on http://{HOST}:{PORT}",
+            flush=True,
+        )
+        os.execv(
+            sys.executable,
+            [
+                sys.executable,
+                "-m",
+                "gunicorn",
+                "--bind",
+                f"{HOST}:{PORT}",
+                "--pythonpath",
+                str(BASE_DIR),
+                "--workers",
+                str(workers),
+                "--timeout",
+                "150",
+                "--access-logfile",
+                "-",
+                "--error-logfile",
+                "-",
+                "core.wsgi:application",
+            ],
         )
 
 

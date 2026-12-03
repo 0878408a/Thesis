@@ -2,6 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 import base64
+import json
 import uuid
 import datetime
 import time
@@ -19,6 +20,9 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from cryptography.x509 import load_pem_x509_certificate
 from rest_framework import generics, serializers
 from rest_framework.pagination import PageNumberPagination
+
+SUBMISSION_PENDING_PREFIX = "pending:"
+SUBMISSION_FAILED_PREFIX = "failed:"
 
 '''
     運行 server 指令:
@@ -157,7 +161,8 @@ def upload_to_blockchain(firmware_metadata, retry_interval=5, max_retries=None):
     attempts = 0
     last_error = None
 
-    while True:
+    while attempts < max_retries:
+        attempts += 1
         object_id = None
         tsx_script_path = config.SUBMIT_FIRMWARE_TS_PATH
         npx_path = shutil.which("npx")
@@ -186,23 +191,16 @@ def upload_to_blockchain(firmware_metadata, retry_interval=5, max_retries=None):
             if not match:
                 raise Exception("找不到 objectId，stdout: " + result.stdout)
             object_id = match.group(1)
-            SubmitBlockRecord.objects.create(
-                object_id=object_id,
-                metadata_id=firmware_metadata,
-                submit_block_result=result.stdout,
-            )
             print(f"[上鏈成功] object_id={object_id}, version={firmware_metadata.firmware_version}")
-            return
+            return object_id, result.stdout
         except subprocess.TimeoutExpired as e:
             last_error = f"IOTA subprocess timed out after {IOTA_SUBPROCESS_TIMEOUT}s"
             print(f"[上鏈超時] {last_error}, object_id={object_id}")
-            break
         except Exception as e:
             last_error = str(e)
             print(f"[上鏈通知失敗] object_id={object_id}, 錯誤: {e}")
-            attempts += 1
-            if attempts >= max_retries:
-                break
+
+        if attempts < max_retries:
             time.sleep(retry_interval)
 
     raise RuntimeError(
@@ -214,7 +212,13 @@ def upload_to_blockchain(firmware_metadata, retry_interval=5, max_retries=None):
 
 # 函式 ManufacturerUploadRespond() 定義: 封裝回傳訊息的格式，並支援 RSA / ECDSA 簽章（Base64 編碼）   
 # http_status 參數預設為 400，若遇到其他錯誤 (如 404、500) 再傳入自訂的 http_status 
-def ManufacturerUploadRespond(message, error_code=None, http_status=status.HTTP_400_BAD_REQUEST):
+def ManufacturerUploadRespond(
+    message,
+    error_code=None,
+    http_status=status.HTTP_400_BAD_REQUEST,
+    submission_status=None,
+    metadata_id=None,
+):
         
         '''
         封裝回傳格式，符合 ManufacturerUploadRespond 規格，並支援 RSA / ECDSA 簽章（Base64 編碼）
@@ -265,7 +269,7 @@ def ManufacturerUploadRespond(message, error_code=None, http_status=status.HTTP_
                 signature_base64 = ""
                 algorithm = "SIGNING_FAILED"
 
-        return Response({
+        response_data = {
             
             # 前三項來自 ManufacturerUploadRespond 參數，後兩項來自簽章結果
             "UploadResult": upload_result,
@@ -273,8 +277,13 @@ def ManufacturerUploadRespond(message, error_code=None, http_status=status.HTTP_
             "Errorcode": error_code if error_code else "",
             "ManufacturerAgentSignature": signature_base64,
             "ManufacturerAgentSignatureAlgorithm": algorithm
-        
-        }, status=status.HTTP_200_OK if upload_result else http_status)
+        }
+        if submission_status is not None:
+            response_data["status"] = submission_status
+        if metadata_id is not None:
+            response_data["metadata_id"] = metadata_id
+
+        return Response(response_data, status=http_status)
 
 
 # --- History API implementation (read-only listing of SubmitBlockRecord joined with FirmwareMetadata)
@@ -287,6 +296,8 @@ class StandardResultsSetPagination(PageNumberPagination):
 
 
 class SubmitBlockRecordHistorySerializer(serializers.ModelSerializer):
+    object_id = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
     firmware_version = serializers.CharField(source='metadata_id.firmware_version')
     device_type = serializers.CharField(source='metadata_id.device_type')
     firmware_size = serializers.IntegerField(source='metadata_id.firmware_size')
@@ -296,6 +307,7 @@ class SubmitBlockRecordHistorySerializer(serializers.ModelSerializer):
         model = SubmitBlockRecord
         fields = [
             'object_id',
+            'status',
             'metadata_id',
             'firmware_version',
             'device_type',
@@ -303,6 +315,19 @@ class SubmitBlockRecordHistorySerializer(serializers.ModelSerializer):
             'release_date',
             'submit_block_result',
         ]
+
+    def get_object_id(self, obj):
+        if obj.object_id.startswith((SUBMISSION_PENDING_PREFIX, SUBMISSION_FAILED_PREFIX)):
+            return ""
+        return obj.object_id
+
+    def get_status(self, obj):
+        if not obj.object_id.startswith((SUBMISSION_PENDING_PREFIX, SUBMISSION_FAILED_PREFIX)):
+            return "success"
+        try:
+            return json.loads(obj.submit_block_result).get("status", "accepted")
+        except (TypeError, ValueError):
+            return "accepted"
 
 
 class HistoryListAPIView(generics.ListAPIView):
@@ -608,6 +633,11 @@ class UploadFirmwareAPIView(APIView):
                     firmware_version=metadata_json["firmware_version"],
                     firmware_data=firmware_binary
                 )
+                SubmitBlockRecord.objects.create(
+                    object_id=f"{SUBMISSION_PENDING_PREFIX}{firmware_metadata.id}",
+                    metadata_id=firmware_metadata,
+                    submit_block_result=json.dumps({"status": "accepted"}),
+                )
 
         # V2: 唯一性約束違反 → 明確回 HTTP 409 Conflict（concurrency safe）
         except IntegrityError as e:
@@ -621,17 +651,10 @@ class UploadFirmwareAPIView(APIView):
         except Exception as e:
             return ManufacturerUploadRespond(f"Database Unexpected error: {str(e)}", 5002)
         
-        # 成功存入資料庫後，將 firmware_metadata 上鏈供 customer 查詢
-        try:
-            upload_to_blockchain(firmware_metadata)
-             # 上傳成功需回傳 Response() 給 Client，若無設定使 Django 回傳 None，則違反 DRF 的規定，會報錯。
-            return ManufacturerUploadRespond("Firmware uploaded successfully")
-        except Exception as e:
-            print(f"[上鏈失敗] {e}")
-            # 回傳 500 並把錯誤訊息傳給前端
-            return ManufacturerUploadRespond(
-                message=str(e),
-                error_code=500,
-                http_status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+        return ManufacturerUploadRespond(
+            "Firmware upload accepted; IOTA submission is pending.",
+            http_status=status.HTTP_202_ACCEPTED,
+            submission_status="accepted",
+            metadata_id=firmware_metadata.id,
+        )
     

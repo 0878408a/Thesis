@@ -164,10 +164,11 @@ class UploadFirmwareAPITestCase(APITestCase):
         
         '''
         
-        # 將資料庫內的 Device 資料取出來
+        # 將資料庫內的 Device 資料取出來（加 manufacturer filter，避免拿到其他 manufacturer 的 device）
         
         self.device, _ = Device.objects.get_or_create(
-            device_type="esp32")
+            device_type="esp32",
+            manufacturer=self.manufacturer)
         
         ''' 
             manufacturer=self.manufacturer,
@@ -192,7 +193,7 @@ class UploadFirmwareAPITestCase(APITestCase):
         # firmware_size = decode 後的 binary 長度
         self.firmware_size = len(self.firmware_binary)
 
-        self.firmware_version = "test_for_dev"       
+        self.firmware_version = f"test_{uuid.uuid4().hex}"
         
         # 組合簽章原始資料（raw data，不先雜湊，因為 ECDSA 驗章會自動雜湊）
         # metadata 要簽的資料
@@ -261,10 +262,20 @@ class UploadFirmwareAPITestCase(APITestCase):
                 "firmware_version": self.firmware_version
             }
         }
+        self.test_firmware_versions = {self.firmware_version}
         
         # print()
         # print("\n[DEBUG] self.valid_firmware_data JSON:")
         # print(json.dumps(self.valid_firmware_data, indent=4))
+
+    def tearDown(self):
+        FirmwareMetadata = apps.get_model("upload_firmware", "FirmwareMetadata")
+        FirmwareMetadata.objects.filter(
+            manufacturer_id=str(self.manufacturer_id),
+            device_type=self.device.device_type,
+            firmware_version__in=self.test_firmware_versions,
+        ).delete()
+        super().tearDown()
     
     def test_upload_firmware_success_with_signature(self):
         
@@ -278,10 +289,31 @@ class UploadFirmwareAPITestCase(APITestCase):
         
         # assertEqual() 是 Python 的 unittest 測試框架中常用的 assert 方法，用來確認兩個值是否相等。
         # 如果兩者相等，測試通過；如果不相等，則測試失敗並顯示錯誤資訊。
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
         self.assertEqual(response.json().get("UploadResult"), 1)
-        self.assertEqual(response.json().get("Message"), "Firmware uploaded successfully")
+        self.assertEqual(response.json().get("status"), "accepted")
+        self.assertEqual(response.json().get("Message"), "Firmware upload accepted; IOTA submission is pending.")
         self.assertEqual(response.json().get("Errorcode"), "")
+        SubmitBlockRecord = apps.get_model("upload_firmware", "SubmitBlockRecord")
+        from upload_firmware.views import SubmitBlockRecordHistorySerializer
+        pending_id = f"pending:{response.json()['metadata_id']}"
+        pending_record = SubmitBlockRecord.objects.get(pk=pending_id)
+        self.assertEqual(pending_record.submit_block_result, '{"status": "accepted"}')
+
+        from upload_firmware.management.commands.process_iota_submissions import Command
+        object_id = "0x" + "a" * 64
+        with patch(
+            "upload_firmware.management.commands.process_iota_submissions.upload_to_blockchain",
+            return_value=(object_id, f"OBJECT_ID:{object_id}"),
+        ):
+            Command()._process_submission(pending_id)
+
+        completed_record = SubmitBlockRecord.objects.get(pk=object_id)
+        self.assertEqual(completed_record.metadata_id_id, int(response.json()["metadata_id"]))
+        self.assertEqual(
+            SubmitBlockRecordHistorySerializer(completed_record).data["status"],
+            "success",
+        )
         
         # 這是一行 Django unittest Assertion 測試 (assertIn())，用來 檢查 API 回應 (response) 是否包含預期的訊息。
         self.assertIn("ManufacturerAgentSignature", response.json())
@@ -480,16 +512,30 @@ class UploadFirmwareAPITestCase(APITestCase):
     # @patch 來自 unittest.mock 模組，它的主要功能是用來模擬（mock）某些物件或函數的行為，
     # Mock = 用假的函式 / 物件，取代真的外部功能，這樣測試時不會真的去呼叫外部系統
     
-    @patch("upload_firmware.models.FirmwareMetadata.save")
-    def test_database_error(self, mock_save):
+    def test_database_error(self):
         
-        """模擬資料庫錯誤，應回傳Errorcode 5001"""
+        """模擬資料庫錯誤，回傳目前 API 定義的資料庫錯誤碼"""
         
-        mock_save.side_effect = IntegrityError("Database error")
-        response = self.client.post(self.url, self.valid_firmware_data, format="json")
+        FirmwareMetadata = apps.get_model("upload_firmware", "FirmwareMetadata")
+        original_filter = FirmwareMetadata.objects.filter
+
+        def filter_without_existing_version(*args, **kwargs):
+            if "firmware_version" in kwargs:
+                return type("NoExistingVersion", (), {"exists": lambda self: False})()
+            return original_filter(*args, **kwargs)
+
+        with patch(
+            "upload_firmware.views.FirmwareMetadata.objects.filter",
+            side_effect=filter_without_existing_version,
+        ), patch(
+            "upload_firmware.views.FirmwareMetadata.objects.create",
+            side_effect=RuntimeError("Database error"),
+        ):
+            response = self.client.post(self.url, self.valid_firmware_data, format="json")
+
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.json().get("UploadResult"), 0)
-        self.assertEqual(response.json().get("Errorcode"), 5001)
+        self.assertEqual(response.json().get("Errorcode"), 5002)
         
         print() 
         print("Test test_database_error passed successfully!")
@@ -556,6 +602,7 @@ class UploadFirmwareAPITestCase(APITestCase):
         用於測試不同韌體版本的上傳合法性
         """
         
+        self.test_firmware_versions.add(version)
         payload = copy.deepcopy(self.valid_firmware_data)
         payload["metadata"]["firmware_version"] = version
 
@@ -598,9 +645,10 @@ class UploadFirmwareAPITestCase(APITestCase):
         
         """版本相同，應失敗"""
         
-        self.post_firmware("test_for_dev")
-        response = self.post_firmware("test_for_dev")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        version = f"test_duplicate_{uuid.uuid4().hex}"
+        self.post_firmware(version)
+        response = self.post_firmware(version)
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.assertEqual(response.json().get("Errorcode"), 3042)
 
         print() 
@@ -746,29 +794,41 @@ class UploadFirmwareAPITestCase(APITestCase):
         self.regenerate_metadata_signature(valid_data["metadata"])
         
         response = self.client.post(self.url, valid_data, format="json")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
         self.assertEqual(response.json().get("UploadResult"), 1)
+        self.assertEqual(response.json().get("status"), "accepted")
         
         print() 
         print("Test test_valid_ntp_timestamp passed successfully!")
     
     def test_blockchain_upload_fail(self):
         
-        """測試 upload_to_blockchain 拋出例外時，API 回傳 500"""
+        """測試 upload API 接受工作，不會同步等待 IOTA"""
 
         # 模擬 upload_to_blockchain 拋出 Exception
-        with patch("upload_firmware.views.upload_to_blockchain") as mock_upload, \
-            patch("time.sleep", return_value=None):  # 避免等待
-            mock_upload.side_effect = Exception("Blockchain error")
+        payload = copy.deepcopy(self.valid_firmware_data)
+        response = self.client.post(self.url, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(response.json().get("status"), "accepted")
 
-            payload = copy.deepcopy(self.valid_firmware_data)
-            response = self.client.post(self.url, payload, format="json")
+        SubmitBlockRecord = apps.get_model("upload_firmware", "SubmitBlockRecord")
+        from upload_firmware.views import SubmitBlockRecordHistorySerializer
+        pending_id = f"pending:{response.json()['metadata_id']}"
+        from upload_firmware.management.commands.process_iota_submissions import Command
+        with patch(
+            "upload_firmware.management.commands.process_iota_submissions.upload_to_blockchain",
+            side_effect=RuntimeError("Blockchain error"),
+        ):
+            Command()._process_submission(pending_id)
 
-            # 驗證回傳 HTTP 500
-            self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        failed_record = SubmitBlockRecord.objects.get(pk=f"failed:{response.json()['metadata_id']}")
+        self.assertEqual(
+            SubmitBlockRecordHistorySerializer(failed_record).data["status"],
+            "failed",
+        )
 
-            print()
-            print("Test test_blockchain_upload_fail passed successfully!")
+        print()
+        print("Test test_blockchain_upload_fail passed successfully!")
     
     def test_manufacturer_upload_respond_signature_verification(self):
         
@@ -795,7 +855,7 @@ class UploadFirmwareAPITestCase(APITestCase):
         response = self.client.post(self.url, payload, format="json")
         json_data = response.json()
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
 
         # 載入公鑰憑證
         self.assertTrue(os.path.exists(MANUFACTURER_AGENT_CERT_PATH), "公鑰憑證檔案不存在！")

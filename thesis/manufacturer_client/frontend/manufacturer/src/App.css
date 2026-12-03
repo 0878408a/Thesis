@@ -239,6 +239,7 @@ td:last-child a {
 }
 
 .status-badge.uploading,
+.status-badge.processing,
 .table-status.uploaded {
   background: #dbeafe;
   color: #1d4ed8;

@@ -15,13 +15,16 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import path
+from django.http import JsonResponse
 from django.urls import path, include
+
+def healthz(request):
+    return JsonResponse({"status": "ok"})
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     #path('submit_block/', include('submit_block.urls')),
     path('upload_firmware/', include('upload_firmware.urls')),
     path("transfer_firmware/", include("transfer_firmware.urls")),
-    
+    path("healthz/", healthz),
 ]

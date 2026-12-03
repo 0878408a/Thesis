@@ -14,6 +14,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # ============================================================================
 _CERT_DIR_OVERRIDE = os.getenv("CERT_DIR")
 
+# 對外 baseURL（指向 Nginx mTLS 端點）；Docker 部署可由 env EXTERNAL_BASE_URL 覆蓋，
+# 預設與 shared/config.py 保持一致，供 customer_request.py 請求 manufacturer 端使用。
+EXTERNAL_BASE_URL = os.getenv("EXTERNAL_BASE_URL", "https://nginx:8443")
+
 # ==============================
 # 加密演算法切換（唯一開關）
 # ==============================

@@ -29,6 +29,7 @@ iniconfig==2.0.0
 iso8601==2.1.0
 itsdangerous==2.2.0
 Jinja2==3.1.5
+kubernetes==31.0.0
 MarkupSafe==3.0.2
 mypy-extensions==1.0.0
 mysqlclient==2.2.7
@@ -64,3 +65,7 @@ Werkzeug==3.1.5
 wrapt==1.17.2
 yapf==0.43.0
 zeroconf==0.148.0
+
+
+
+django-redis>=5.4,<6
