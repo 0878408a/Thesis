@@ -4,6 +4,13 @@
 **Environment:** Windows 11, Git Bash/MINGW64 · Local K8s (Docker Desktop v1.34.1, namespace `thesis`) · Python 3.10.0 · k6 v2.2.0
 **Scope:** V2 Engineering Finalization/Validation Phase — regression validation, K8s state confirmation, V1↔V2 result organization. No new features, no scope expansion.
 
+> **定位註記（Task 4 cross-ref）**：
+> - 本報告為 **V2 最終 regression / K8s state / V1↔V2 比較**正式驗證報告。
+> - §8 k6 比較表中的「V2 21.1% fail」屬 **Customer 端 FAILED 輪**（Werkzeug 時期、k6 直連 port-forward 5001，無效預設 URL → 部分連線 refused）；**正式** in-cluster canonical 結果（45,664 req / 0% fail / p50=1,555ms）詳見 `thesis/load_tests/results/latest/soak/soak-50vu-30m.txt` 與 `docs/V2_ARCHITECTURE.md` §11。**不可將 21.1% 與 0% 合併。**
+> - HPA 參數（min=3/max=4/CPU 75%）唯一權威來源：`k8s_v2/hpa/hpa.yaml`；Demo Profile B（min=1/max=3/CPU 50%）：`k8s_v2/hpa/hpa-demo-profile-b.yaml`。本報告 §3 K8s state 表的 HPA 數值以 YAML 為準。
+> - V1 效能數據（36.34% / 38.37% / 0.89%）：詳見 `PERFORMANCE_REPORT.md`（root）與 `thesis/load_tests/K6_LOAD_TESTS_CONSOLIDATED_REPORT.md` §2。
+> - **不得**與 `FINAL_ENGINEERING_REPORT.md`（V1 最終工程報告）合併；兩者為 V1 與 V2 不同階段的獨立報告。
+
 ---
 
 ## 1. Executive Summary
@@ -34,12 +41,15 @@
 
 | Item | Status |
 |---|---|
-| `customer-agent` / `manufacturer-agent` / `manufacturer-client` Pods | Running (2 each) |
+| `customer-agent` / `manufacturer-agent` / `manufacturer-client` Pods | Running (**3 each**, [VERIFIED] — rebuilt 2026-10-01 as HPA 3-pod baseline; CPU request 250m) |
 | `manufacturer-mariadb` / `customer-mariadb` Pods | Running (1 each, own PVC) |
 | `nginx` Pod | 3/3 Running |
 | Seed Jobs `thesis-db-seed` + `thesis-v2-db-seed` | Both Completed |
-| Old V1 `mariadb` Pod | **Still up (42 h) — NOT deleted** (destructive, needs explicit approval) |
-| HPAs (3) | min=2, max=4, CPU 75 %; HPA configured, but metrics-server unavailable, therefore dynamic scaling was not validated |
+| Old V1 `mariadb` Pod | **Still up — NOT deleted** (destructive, needs explicit approval) |
+| `metrics-server` (kube-system) | [IMPLEMENTED] — deployed 2026-10-01; `kubectl top nodes` / `kubectl top pods` return real CPU/memory numbers ([VERIFIED]) |
+| Backend resource requests | [IMPLEMENTED] — all 3 backends have `cpu: 250m / memory: 128Mi` requests and `cpu: 250m / memory: 256Mi` limits; cluster spec confirmed 2026-10-01 ([VERIFIED]) |
+| HPAs (3) | `minReplicas=3`, `maxReplicas=4`, CPU target 75%; TARGETS show real CPU percentage (e.g. `cpu: 16%/75%`) without `unknown` / `FailedGetResourceMetric`; `ScalingActive=True / ValidMetricFound` ([VERIFIED]) |
+| HPA dynamic scaling (scale-up 3→4 / scale-down 4→3) | **[NOT YET VERIFIED]** — will be validated with k6 load test in a follow-up step; evidence pending |
 | `k8s_v2/` manifest dry-run (12 YAML) | **All OK** (`kubectl apply --dry-run=client`) |
 
 ---

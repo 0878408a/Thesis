@@ -11,7 +11,7 @@
 本次 V2 Next Phase 工程驗證涵蓋 14 個步驟，全部完成。主要結論：
 
 - HPA 1→2→3 demo **實際觀察到 rescale**（PASS），k6 50 VU / 3m 觸發。
-- 最新 30-min soak：**45,664 requests / 0% 失敗 / p50=1,555ms / p95=5,266ms / p99=8,913ms**（未重新執行，沿用存檔結果）。
+- 最新 30-min soak（**canonical in-cluster mTLS，第三輪**）：**45,664 requests / 0% 失敗 / p50=1,555ms / p95=5,266ms / p99=8,913ms**（未重新執行，沿用存檔結果；詳見 §13 三輪對照表）。
 - `DJANGO_DEBUG` 已在 K8s manifest 由 `"True"` 改為 `"False"`，mTLS smoke 驗證通過。
 - E2E 測試：3 pass + 1 skipped（testnet smoke 未啟用）。
 - CI/CD `test.yml` 覆蓋 Django / worker / concurrency / makemigrations / client / frontend / docker-compose / k8s manifest，performance/soak 僅限 `workflow_dispatch`。
@@ -154,8 +154,17 @@
 | p99 | 8,913ms |
 | max | 14,138ms |
 
-> 本次為正式結果，**未重新執行**（遵守 constraint：最新 soak 為 45,664 / 0% / p50=1555ms / p95=5265ms / p99=8912ms）。
-> 存檔：`thesis/load_tests/results/latest/soak/soak-50vu-30m.txt`。
+> 本次為**canonical in-cluster mTLS** 正式結果，**未重新執行**（沿用存檔）。
+> 存檔：`thesis/load_tests/results/latest/soak/soak-50vu-30m.txt`（**Git 追蹤**，`git ls-files` 可查）。
+>
+> **三輪 Soak 對照（不得合併）**：
+> | 輪次 | 路徑 | 結果 | 檔案狀態 |
+> |---|---|---|---|
+> | ① FAILED（Werkzeug 時期） | k6 直連 port-forward :5001，預設 URL 缺陷 | 16,412 req / 21.1% fail / RPS=9.02 | `thesis/load_tests/results/v2/k6_soak30.json`（Git 追蹤） |
+> | ② Gunicorn retest（本機） | port-forward，gunicorn 多 worker 修復後 | 33,694 req / 0% fail / RPS=18.68 / p50=2,270ms | `thesis/load_tests/retest_soak30.out`（`.gitignore` 顯式 ignore，本機 only） |
+> | ③ **Canonical（本節）** | in-cluster k6 Pod → `https://nginx:8443`（mTLS） | **45,664 req / 0% fail / p50=1,555ms / p95=5,266ms** | `thesis/load_tests/results/latest/soak/soak-50vu-30m.txt`（**Git 追蹤**） |
+>
+> 三輪路徑與後端架構不同，**各輪數據獨立記錄，不可合併為單一數字**。
 
 ---
 
@@ -179,6 +188,7 @@
 | 單節點 Docker Desktop K8s CPU 飽和（~77-91%） | 所有效能數據受此限制；多節點行為無法驗證 |
 | `DJANGO_DEBUG="True"` 曾於 K8s manifest 中存在 | 已於本次修正為 `"False"`，mTLS smoke 驗證通過 |
 | DB schema 變動 | 本次無任何 migration 變動（`makemigrations --check` 通過） |
+| Nginx `customer.conf` 與 Gunicorn `:5001` upstream 協定不一致 | **已於 Task 9 修正並完成整合測試**：`customer.conf` 原設 `proxy_pass https://customer-agent:5001`（HTTPS upstream），但 `run_customer_agent.py` 以 Gunicorn 啟動 `:5001` 時無 `--keyfile` / `--certfile`（plain HTTP）。已將 `proxy_pass` 改為 `http://customer-agent:5001`，並移除 `proxy_ssl_server_name` / `proxy_ssl_verify`。K8s ConfigMap `thesis-nginx-conf` 已確認與修正後檔案同步（`proxy_pass http://`，無 `proxy_ssl_*` 殘留）。重啟 nginx Deployment 使 subPath 掛載重新載入後，新 Pod 內 `customer.conf` 完全同步。整合測試：upstream 直測 `http://customer-agent:5001` → HTTP 200；E2E `https://:443/api/...` → HTTP 200，JSON body 正確；`nginx -t` 通過；mTLS `:8443` 無客戶端憑證 → HTTP 400：Nginx 送出 TLS CertificateRequest，TLSv1.3 handshake 仍完成，未提供憑證的 HTTP 請求送達 Nginx 後回傳 400，屬 TLS session 建立後的 HTTP 層拒絕（非 TLS handshake 中斷），架構未受影響 |
 
 ---
 
@@ -188,6 +198,7 @@
 - HPA 行為受單節點 CPU 飽和影響，rescale 間隔較長（~5 min 觸發 1→2，再 ~3 min 觸發 2→3）。
 - 30-min soak 未在本次重新執行；歷史 0.33% 數據與本次 0% 數據**條件不同，不可直接比較**。
 - mTLS smoke 使用 k6 Pod（`grafana/k6:2.2.0`），無 `curl`，以 `k6 run --vus 1` 作為替代。
+- Nginx upstream 協定不一致問題（§15 末行）已於 Task 9 修正並完成整合測試：`nginx/conf.d/customer.conf` 的 `proxy_pass` 由 `https://` 改為 `http://`，並移除 `proxy_ssl_server_name` / `proxy_ssl_verify`。K8s ConfigMap 已同步；重啟 nginx Deployment 後新 Pod 內配置完全一致。upstream 直測（HTTP 200）與 E2E HTTPS 路徑（HTTP 200，JSON body 正確）均通過；`nginx -t` 通過；mTLS `:8443` 回歸確認未受影響。標記為**設定已修正、整合測試已通過**。
 
 ---
 
@@ -210,6 +221,9 @@
 | Latest short k6 | **PASS** |
 | Latest 30-min soak | **PASS** |
 | DB investigation | **PASS/CONDITIONAL**（根因為單節點 CPU，非 DB pool；350m 實驗已還原） |
+| Nginx customer upstream 協定修正（Task 9，限 Customer `:443` `/api/` → `customer-agent:5001`） | **PASS** |
+| Nginx upstream 整合測試（HTTP 200 + E2E HTTPS 200，限 Customer `:443` 路徑；Manufacturer `:8443` mTLS 路徑 404 屬 Nginx 預期，另列） | **PASS** |
+| mTLS 邊界回歸（:8443 HTTP 400） | **PASS** |
 | **Overall V2** | **PASS** |
 
 ---
@@ -220,9 +234,12 @@
 |---|---|
 | `k8s_v2/deployments/manufacturer-agent.yaml` | `DJANGO_DEBUG: "True"` → `"False"` |
 | `k8s_v2/deployments/manufacturer-iota-worker.yaml` | `DJANGO_DEBUG: "True"` → `"False"` |
+| `nginx/conf.d/customer.conf` | Task 9：`proxy_pass https://customer-agent:5001` → `http://`，移除 `proxy_ssl_server_name` / `proxy_ssl_verify`，補充說明註解 |
+| `docs/V2_ARCHITECTURE.md` | Task 9 修正註記：§2a/§4a Mermaid 圖與文字更新 |
+| `docs/K8S_DEPLOYMENT_AND_HPA_GUIDE.md` | Task 9 修正註記：§4.1 ASCII/圖 B 更新 + ConfigMap 同步提醒 |
+| `docs/V2_NEXT_PHASE_REPORT.md` | 本檔（§15/§16/§17 更新至 Task 9 整合測試通過） |
 | `thesis/load_tests/results/latest/hpa/` | 新增（6 個存檔檔） |
 | `thesis/load_tests/results/latest/COMPARISON.md` | 更新 HPA 段落（NOT TRIGGERED → PASS） |
-| `docs/V2_NEXT_PHASE_REPORT.md` | 新增（本檔） |
 
 ## Appendix B: Cluster State（session 結束時）
 

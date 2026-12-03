@@ -4,6 +4,12 @@
 **Date:** 2026-09-29
 **K8s Namespace:** `thesis` (local K8s via Docker Desktop, v1.34.1)
 
+> **定位註記（Task 4 cross-ref）**：
+> - 本報告為 **V2 實施階段**（DB separation + concurrency safety）正式報告；HPA / 效能數據以 YAML manifests 與獨立結果檔為準。
+> - §9 k6 段落中的 V1 效能數據（36.34% / 38.37% / 0.89%）為 **V1 階段** 結果，**唯一**權威源：`PERFORMANCE_REPORT.md`（root）與 `thesis/load_tests/K6_LOAD_TESTS_CONSOLIDATED_REPORT.md` §2。
+> - HPA 參數（min=3/max=4/CPU 75%）唯一權威來源：`k8s_v2/hpa/hpa.yaml`；本報告 §12 HPA sizing rationale 之數字**以 YAML 為準**。
+> - **不得**與 `V2_FINALIZATION_REPORT.md`（V2 最終驗證）合併；兩者為「實施」與「驗證」兩獨立階段。
+
 ---
 
 ## 1. Objective
@@ -359,10 +365,12 @@ Completed and verified:
   **25 passed**; `transfer_firmware` pytest: **19 passed / 2 pre-existing fail**
 - mTLS regression: **6/6 passed**
 - K8s `k8s_v2/` manifest dry-run: **all 12 OK** (`kubectl apply --dry-run=client`)
-- Live K8s state: all V2 pods Running (customer-agent ×2, manufacturer-agent ×2,
-  manufacturer-client ×2, mariadb ×2, nginx 3/3); seed Jobs `thesis-db-seed` +
-  `thesis-v2-db-seed` Completed; old V1 `mariadb` pod still up (42h); HPAs
-  min=2/max=4 CPU 75 % (no metrics-server → target `<unknown>`, `ScalingActive: False`)
+- Live K8s state (after 2026-10-01 HPA rollout recovery session): customer-agent ×3, manufacturer-agent ×3, manufacturer-client ×3 (all Running); `customer-mariadb` ×1 + `manufacturer-mariadb` ×1 Running; nginx 3/3; old V1 `mariadb` pod still up (NOT deleted, destructive). 
+- **metrics-server** [IMPLEMENTED]: deployed into `kube-system`; `kubectl top nodes` and `kubectl top pods -n thesis` return real CPU/memory numbers ([VERIFIED] on 2026-10-01)
+- **Backend resources** [IMPLEMENTED]: all 3 backends now have `cpu: 250m / memory: 128Mi` requests and `cpu: 250m / memory: 256Mi` limits (cluster spec confirmed; matches `k8s_v2/deployments/*.yaml`)
+- **HPA** [IMPLEMENTED, metrics [VERIFIED]]: 3 HPA objects with `minReplicas=3`, `maxReplicas=4`, `averageUtilization=75`; TARGETS column now shows real CPU percentage (e.g. `cpu: 16%/75%`), no `unknown`; `ScalingActive=True / ValidMetricFound`. 
+- **HPA dynamic scaling (3→4 / 4→3)**: [NOT YET VERIFIED] — to be validated with k6 load test in a follow-up. No premature claim.
+- **3-Pod baseline**: 9/9 backend Pods Running, node CPU alloc ~3023m/75%, no Pending Pods, evidence saved to `v2/results/hpa/{baseline_3pods,hpa_3pods,top_nodes_baseline,top_pods_baseline}.txt`
 - DB row counts: manufacturer-mariadb schema-only (0 rows); customer-mariadb
   seeded (1 row each)
 - V1 vs V2 k6 data extracted from authoritative JSONs (see §9)
