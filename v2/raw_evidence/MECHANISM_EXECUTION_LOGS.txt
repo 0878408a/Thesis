@@ -1,0 +1,62 @@
+# MECHANISM_EXECUTION_LOGS.txt
+Sources: mechanism_1to3/{stability_watch.log,final_10min_stability_watch.log}
+Full un-truncated content preserved verbatim.
+
+============================================================
+[01] SOURCE: mechanism_1to3/stability_watch.log
+    ROUND: 13:22:35 - 4-min stability watch (Phase 5 observation)
+    TIMESTAMP: unknown
+============================================================
+stability_watch start 2026-10-01 13:22:35 duration=4min
+[#1 13:22:36] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#2 13:23:02] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#3 13:23:30] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#4 13:23:52] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#5 13:24:15] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#6 13:24:38] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#7 13:25:00] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#8 13:25:26] node_cpu=74% unknown=NO scaling_active=True top_pods_fail=NO
+[#9 13:25:50] node_cpu=74% unknown=NO scaling_active=True top_pods_fail=NO
+[#10 13:26:13] node_cpu=76% unknown=NO scaling_active=True top_pods_fail=NO
+stability_watch end 2026-10-01 13:26:36 samples=10
+
+============================================================
+[02] SOURCE: mechanism_1to3/final_10min_stability_watch.log
+    ROUND: 13:50:56 - 10-min stability GATE (formal Phase 5)
+    TIMESTAMP: unknown
+============================================================
+=== 10-MIN STABILITY GATE START 2026-10-01 13:50:56     ===
+Last known kubelet-scrape error at log-time: E100105:49:08.883032
+
+[1 13:51:03] hpa=cpu: <unknown>/75% unknown=YES scaling_active=False top_pods=OK node_cpu=88% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[2 13:51:41] hpa=cpu: 23%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=88% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[3 13:52:17] hpa=cpu: 23%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=81% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[4 13:52:58] hpa=cpu: 20%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=79% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[5 13:53:37] hpa=cpu: 18%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=79% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[6 13:54:13] hpa=cpu: 18%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=72% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[7 13:55:02] hpa=cpu: 15%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=83% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[8 13:55:37] hpa=cpu: 19%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=83% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[9 13:56:13] hpa=cpu: 19%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=72% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[10 13:56:56] hpa=cpu: 16%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=72% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[11 13:57:32] hpa=cpu: 16%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=79% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[12 13:58:12] hpa=cpu: 16%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=72% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[13 13:58:53] hpa=cpu: 16%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=72% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[14 13:59:41] hpa=cpu: 16%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=72% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[15 14:00:20] hpa=cpu: 16%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=86% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[16 14:00:58] hpa=cpu: 18%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=86% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[17 14:02:02] hpa=cpu: 17%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=77% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[18 14:02:38] hpa=cpu: 14%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=77% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[19 14:03:19] hpa=cpu: 14%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=67% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+[20 14:03:53] hpa=cpu: 14%/75% unknown=NO scaling_active=True top_pods=OK node_cpu=67% recent_err=[E100105:47:10.004832 E100105:48:09.498688 E100105:49:08.883032 ]
+
+=== GATE SUMMARY ===
+unknown count: 1
+scaling_active False count: 1
+top_pods fail count: 0
+last kubelet-scrape errors observed: E100105:22:10.482556
+E100105:23:09.998115
+E100105:47:10.004832
+E100105:48:09.498688
+E100105:49:08.883032
+GATE RESULT: FAIL
+=== 10-MIN STABILITY GATE END 2026-10-01 14:04:27     ===

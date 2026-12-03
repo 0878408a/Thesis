@@ -1,5 +1,7 @@
 # V2 Next Phase Engineering Validation - Baseline Investigation
 
+> ⚠️ **歷史文件標記（Task 4）**：本文件為 2026-10-06 抓取的 **Baseline + 350m CPU 實驗**紀錄（結論：350m 使效能**變差**，應維持 250m）。整份結論已於同目錄 [`manufacturer-agent-v2-final-report.md`](manufacturer-agent-v2-final-report.md) 取代；此檔僅供「350m 實驗的原始 kubectl / cgroup throttle 數據」對照時使用，**不得**作為正式 HPA 參數或正式效能結論依據。正式 in-cluster canonical 結果（45,664 req / 0% fail）另見 [`../latest/soak/soak-50vu-30m.txt`](../latest/soak/soak-50vu-30m.txt) 與 `docs/V2_ARCHITECTURE.md` §11。
+
 Captured 2026-10-06 before any current-phase code/resource changes. Existing worktree changes from the previous phase were preserved; `git status` showed user/previous-phase modifications in V2 reports, K8s resource/HPA manifests, Customer Agent, Manufacturer Agent/Client, certs, OpenSpec and generated artifacts. No reset/cleanup was performed.
 
 ## Git and repository baseline

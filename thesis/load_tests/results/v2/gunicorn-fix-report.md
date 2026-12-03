@@ -2,6 +2,12 @@
 
 > 本次為「一次只處理一個瓶頸」的最小目標性修復。DB 連線池與 IOTA 定期查詢執行緒刻意不在本次範圍內（留待後續跟進）。
 
+> **定位註記（Task 4 cross-ref）**：
+> - 本文件為 **Customer Agent gunicorn 多 worker 修復**（Werkzeug 單 thread → gunicorn 4 worker + nginx 改 plain-HTTP）的**正式 fix 報告**；HPA 3→4 觸發（§5）為此**唯一**正式結果檔。
+> - HPA Profile A/B 參數（min=3/max=4/CPU 75%；min=1/max=3/CPU 50%）：詳見 `docs/K8S_DEPLOYMENT_AND_HPA_GUIDE.md` §5.1；YAML 唯一權威來源為 `k8s_v2/hpa/hpa.yaml` 與 `k8s_v2/hpa/hpa-demo-profile-b.yaml`。
+> - 三輪 30-min soak（Werkzeug FAILED 21.1% / gunicorn retest 0% 33,694 req / in-cluster canonical 0% 45,664 req）：**不可合併**。本文件 §3 引用的是**第二輪**（gunicorn retest）；第三輪 in-cluster canonical 結果詳見 `thesis/load_tests/results/latest/soak/soak-50vu-30m.txt` 與 `docs/V2_ARCHITECTURE.md` §11。
+> - V1 效能數據（36.34% / 38.37% / 0.89%）：詳見 `PERFORMANCE_REPORT.md`（root）與 `thesis/load_tests/K6_LOAD_TESTS_CONSOLIDATED_REPORT.md` §2（**唯一**權威源；repo 無 root 版本）。
+
 ## 1. 根因（Root Cause）
 
 **主根因**：公開 HTTP API 伺服器（port 5001）使用 Flask 單執行緒 Werkzeug 開發伺服器（`werkzeug.serving.make_server` + `serve_forever`），在持續負載下產生嚴重 head-of-line blocking — 所有並行請求被序列化成「一個 thread 一次只處理一個 request」，加上同 pod 內的 `run_periodic_query` 執行緒每 3s 呼叫 IOTA testnet 外部 API（~2.35s/次）與 GIL 競爭，使得 nginx 後的單一 thread 變成整個系統的吞吐瓶頸。

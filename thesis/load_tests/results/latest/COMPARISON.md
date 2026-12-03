@@ -2,6 +2,8 @@
 
 所有數據均為 **in-cluster mTLS**（`manufacturer-k6` Pod → `https://nginx:8443`），無 port-forward、無 TLS 驗證 bypass。
 
+> **定位註記（Task 4 cross-ref）**：本表為 **Manufacturer 端**各階段 k6 比較（Before/Phase 1/Phase 2/baseline/350m/re-run + HPA Profile B demo）。**Customer 端**三輪 30-min soak（Werkzeug FAILED 21.1% / gunicorn retest 0% 33,694 req / in-cluster canonical 0% 45,664 req）不在此表，分別見 `thesis/load_tests/results/v2/gunicorn-fix-report.md` §3 與 `thesis/load_tests/results/latest/soak/soak-50vu-30m.txt`。HPA Profile A/B YAML 唯一權威來源：`k8s_v2/hpa/hpa.yaml` 與 `k8s_v2/hpa/hpa-demo-profile-b.yaml`。
+
 ## 測試環境
 
 - Docker Desktop Kubernetes 單節點（4 CPU / ~7.7 GB RAM）

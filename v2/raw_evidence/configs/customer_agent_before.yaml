@@ -1,0 +1,126 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    deployment.kubernetes.io/revision: "4"
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"apps/v1","kind":"Deployment","metadata":{"annotations":{},"labels":{"app.kubernetes.io/name":"customer-agent","app.kubernetes.io/part-of":"thesis"},"name":"customer-agent","namespace":"thesis"},"spec":{"replicas":2,"selector":{"matchLabels":{"app.kubernetes.io/name":"customer-agent"}},"template":{"metadata":{"labels":{"app.kubernetes.io/name":"customer-agent"}},"spec":{"containers":[{"env":[{"name":"CUSTOMER_AGENT_PUBLIC_PORT","value":"5001"},{"name":"CUSTOMER_AGENT_DEVICE_PORT","value":"5000"},{"name":"CUSTOMER_AGENT_ENABLE_MDNS","value":"0"},{"name":"CUSTOMER_AGENT_ENABLE_PERIODIC_QUERY","value":"1"},{"name":"DB_HOST","value":"customer-mariadb"},{"name":"DB_PORT","value":"3306"},{"name":"DB_USER","value":"root"},{"name":"DB_NAME","value":"customer_database"},{"name":"DB_PASSWORD","valueFrom":{"secretKeyRef":{"key":"DB_PASSWORD","name":"thesis-db-creds"}}},{"name":"CERT_DIR","value":"/certs"}],"image":"thesis/customer-agent:local","imagePullPolicy":"IfNotPresent","livenessProbe":{"initialDelaySeconds":30,"periodSeconds":15,"tcpSocket":{"port":5001}},"name":"customer-agent","ports":[{"containerPort":5001,"name":"public"},{"containerPort":5000,"name":"device"}],"readinessProbe":{"initialDelaySeconds":10,"periodSeconds":5,"tcpSocket":{"port":5001},"timeoutSeconds":3},"resources":{"limits":{"cpu":"250m","memory":"256Mi"},"requests":{"cpu":"250m","memory":"128Mi"}},"volumeMounts":[{"mountPath":"/certs","name":"certs","readOnly":true}]}],"volumes":[{"name":"certs","secret":{"secretName":"thesis-customer-agent-certs"}}]}}}}
+  creationTimestamp: "2026-09-28T13:42:01Z"
+  generation: 10
+  labels:
+    app.kubernetes.io/name: customer-agent
+    app.kubernetes.io/part-of: thesis
+  name: customer-agent
+  namespace: thesis
+  resourceVersion: "353454"
+  uid: cfc7e446-10f4-4fe0-a08b-f3b483214ef5
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 3
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: customer-agent
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: customer-agent
+    spec:
+      containers:
+      - env:
+        - name: CUSTOMER_AGENT_PUBLIC_PORT
+          value: "5001"
+        - name: CUSTOMER_AGENT_DEVICE_PORT
+          value: "5000"
+        - name: CUSTOMER_AGENT_ENABLE_MDNS
+          value: "0"
+        - name: CUSTOMER_AGENT_ENABLE_PERIODIC_QUERY
+          value: "1"
+        - name: DB_HOST
+          value: customer-mariadb
+        - name: DB_PORT
+          value: "3306"
+        - name: DB_USER
+          value: root
+        - name: DB_NAME
+          value: customer_database
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: DB_PASSWORD
+              name: thesis-db-creds
+        - name: CERT_DIR
+          value: /certs
+        image: thesis/customer-agent:local
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 3
+          initialDelaySeconds: 30
+          periodSeconds: 15
+          successThreshold: 1
+          tcpSocket:
+            port: 5001
+          timeoutSeconds: 1
+        name: customer-agent
+        ports:
+        - containerPort: 5001
+          name: public
+          protocol: TCP
+        - containerPort: 5000
+          name: device
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          successThreshold: 1
+          tcpSocket:
+            port: 5001
+          timeoutSeconds: 3
+        resources:
+          limits:
+            cpu: 250m
+            memory: 256Mi
+          requests:
+            cpu: 250m
+            memory: 128Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /certs
+          name: certs
+          readOnly: true
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: certs
+        secret:
+          defaultMode: 420
+          secretName: thesis-customer-agent-certs
+status:
+  availableReplicas: 3
+  conditions:
+  - lastTransitionTime: "2026-09-30T17:31:01Z"
+    lastUpdateTime: "2026-09-30T17:31:02Z"
+    message: ReplicaSet "customer-agent-fcbb94f7" has successfully progressed.
+    reason: NewReplicaSetAvailable
+    status: "True"
+    type: Progressing
+  - lastTransitionTime: "2026-10-01T04:17:15Z"
+    lastUpdateTime: "2026-10-01T04:17:15Z"
+    message: Deployment has minimum availability.
+    reason: MinimumReplicasAvailable
+    status: "True"
+    type: Available
+  observedGeneration: 10
+  readyReplicas: 3
+  replicas: 3
+  updatedReplicas: 3

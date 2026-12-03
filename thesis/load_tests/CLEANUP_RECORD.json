@@ -1,0 +1,77 @@
+[
+  {
+    "removed_path": "results/archive/before/manufacturer-before-vu10.out",
+    "removed_sha256": "974eed5fd740913a704f8b3aa99cd9220a2884739a66bd56f12df29a5df3d8f5",
+    "kept_authoritative_path": "results/v2/manufacturer-before-vu10.out",
+    "kept_sha256": "974eed5fd740913a704f8b3aa99cd9220a2884739a66bd56f12df29a5df3d8f5",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/before/manufacturer-before-vu50.out",
+    "removed_sha256": "206a12984c1f22eb82be97576527090e9a8c30c0492aee7211323287a0a53f57",
+    "kept_authoritative_path": "results/v2/manufacturer-before-vu50.out",
+    "kept_sha256": "206a12984c1f22eb82be97576527090e9a8c30c0492aee7211323287a0a53f57",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/before/manufacturer-before-vu100.out",
+    "removed_sha256": "4921cf1e178d4b317d08fc2a9738fe505149bb01a602e6bba2094d8507082a58",
+    "kept_authoritative_path": "results/v2/manufacturer-before-vu100.out",
+    "kept_sha256": "4921cf1e178d4b317d08fc2a9738fe505149bb01a602e6bba2094d8507082a58",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/phase1/manufacturer-after-phase1-vu10.out",
+    "removed_sha256": "affdcf2cceaf2a18b96a6f294d0dea078afcee01d90e6c7b4ccccfe114c72a3e",
+    "kept_authoritative_path": "results/v2/manufacturer-after-phase1-vu10.out",
+    "kept_sha256": "affdcf2cceaf2a18b96a6f294d0dea078afcee01d90e6c7b4ccccfe114c72a3e",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/phase1/manufacturer-after-phase1-vu50.out",
+    "removed_sha256": "b82c683a5fc43b09695838f90cffaa4bac90773fe874cf7fc83f256b70390768",
+    "kept_authoritative_path": "results/v2/manufacturer-after-phase1-vu50.out",
+    "kept_sha256": "b82c683a5fc43b09695838f90cffaa4bac90773fe874cf7fc83f256b70390768",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/phase1/manufacturer-after-phase1-vu100.out",
+    "removed_sha256": "b3a33e2fcd051391e6275359db9e4f483ce90d25b61289b83e3d6eea5f0e62e7",
+    "kept_authoritative_path": "results/v2/manufacturer-after-phase1-vu100.out",
+    "kept_sha256": "b3a33e2fcd051391e6275359db9e4f483ce90d25b61289b83e3d6eea5f0e62e7",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/phase2/manufacturer-after-phase2-vu10.out",
+    "removed_sha256": "534660c24578cdcbc73414e182ea678d852cfa8face2865be522dc3bd48c59fa",
+    "kept_authoritative_path": "results/v2/manufacturer-after-phase2-vu10.out",
+    "kept_sha256": "534660c24578cdcbc73414e182ea678d852cfa8face2865be522dc3bd48c59fa",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/phase2/manufacturer-after-phase2-vu50.out",
+    "removed_sha256": "3487906c90510dbebcd69e7f79bad1cc9d43b12bfb7023204472b83182507331",
+    "kept_authoritative_path": "results/v2/manufacturer-after-phase2-vu50.out",
+    "kept_sha256": "3487906c90510dbebcd69e7f79bad1cc9d43b12bfb7023204472b83182507331",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/phase2/manufacturer-after-phase2-vu100.out",
+    "removed_sha256": "61ab4b6f6c43d0eb9e23355370ad85d2aa6ce5fee4fb5ca375aeffa9f7997daf",
+    "kept_authoritative_path": "results/v2/manufacturer-after-phase2-vu100.out",
+    "kept_sha256": "61ab4b6f6c43d0eb9e23355370ad85d2aa6ce5fee4fb5ca375aeffa9f7997daf",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "removed_path": "results/archive/phase2/manufacturer-after-phase2-soak30.out",
+    "removed_sha256": "9281c89fbd208b180e0deb2133dadc6418963135fa9d6e6e7f906e013c3f3d65",
+    "kept_authoritative_path": "results/v2/manufacturer-after-phase2-soak30.out",
+    "kept_sha256": "9281c89fbd208b180e0deb2133dadc6418963135fa9d6e6e7f906e013c3f3d65",
+    "reason": "git-未追蹤的 1:1 複製副本；results/v2/ 為 git 追蹤且被引用的權威來源。已移除。"
+  },
+  {
+    "retained_path": "scripts/manufacturer-history-test.js",
+    "retained_sha256": "60abccfcb191f0395eb3e6a95799bb28867c12bb8666dad62ba6ee5210d9ca8f",
+    "note": "SHA256 與 root manufacturer-history-test.js 相同之 1:1 複製；但兩份皆 git 追蹤。本階段禁止 git 寫入，故不单边 rm（避免留下未暫存刪除），保留兩份並標記為重複，留待 git 層級決策。"
+  }
+]

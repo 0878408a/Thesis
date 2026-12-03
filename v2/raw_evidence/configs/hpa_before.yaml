@@ -1,0 +1,152 @@
+apiVersion: v1
+items:
+- apiVersion: autoscaling/v2
+  kind: HorizontalPodAutoscaler
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"autoscaling/v2","kind":"HorizontalPodAutoscaler","metadata":{"annotations":{},"name":"customer-agent","namespace":"thesis"},"spec":{"maxReplicas":4,"metrics":[{"resource":{"name":"cpu","target":{"averageUtilization":75,"type":"Utilization"}},"type":"Resource"}],"minReplicas":3,"scaleTargetRef":{"apiVersion":"apps/v1","kind":"Deployment","name":"customer-agent"}}}
+    creationTimestamp: "2026-09-29T11:03:12Z"
+    name: customer-agent
+    namespace: thesis
+    resourceVersion: "357954"
+    uid: 54ff76ab-2dfa-4008-b0f7-df64843dc494
+  spec:
+    maxReplicas: 4
+    metrics:
+    - resource:
+        name: cpu
+        target:
+          averageUtilization: 75
+          type: Utilization
+      type: Resource
+    minReplicas: 3
+    scaleTargetRef:
+      apiVersion: apps/v1
+      kind: Deployment
+      name: customer-agent
+  status:
+    conditions:
+    - lastTransitionTime: "2026-09-29T11:04:14Z"
+      message: the HPA controller was able to get the target's current scale
+      reason: SucceededGetScale
+      status: "True"
+      type: AbleToScale
+    - lastTransitionTime: "2026-10-01T05:14:46Z"
+      message: 'the HPA was unable to compute the replica count: failed to get cpu
+        utilization: unable to get metrics for resource cpu: no metrics returned from
+        resource metrics API'
+      reason: FailedGetResourceMetric
+      status: "False"
+      type: ScalingActive
+    - lastTransitionTime: "2026-10-01T04:27:27Z"
+      message: the desired replica count is less than the minimum replica count
+      reason: TooFewReplicas
+      status: "True"
+      type: ScalingLimited
+    currentMetrics:
+    - type: ""
+    currentReplicas: 3
+    desiredReplicas: 3
+    lastScaleTime: "2026-09-30T16:55:24Z"
+- apiVersion: autoscaling/v2
+  kind: HorizontalPodAutoscaler
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"autoscaling/v2","kind":"HorizontalPodAutoscaler","metadata":{"annotations":{},"name":"manufacturer-agent","namespace":"thesis"},"spec":{"maxReplicas":4,"metrics":[{"resource":{"name":"cpu","target":{"averageUtilization":75,"type":"Utilization"}},"type":"Resource"}],"minReplicas":3,"scaleTargetRef":{"apiVersion":"apps/v1","kind":"Deployment","name":"manufacturer-agent"}}}
+    creationTimestamp: "2026-09-29T11:03:11Z"
+    name: manufacturer-agent
+    namespace: thesis
+    resourceVersion: "357951"
+    uid: 06302069-e2a0-425e-be7d-c76c105a8c88
+  spec:
+    maxReplicas: 4
+    metrics:
+    - resource:
+        name: cpu
+        target:
+          averageUtilization: 75
+          type: Utilization
+      type: Resource
+    minReplicas: 3
+    scaleTargetRef:
+      apiVersion: apps/v1
+      kind: Deployment
+      name: manufacturer-agent
+  status:
+    conditions:
+    - lastTransitionTime: "2026-09-29T11:04:14Z"
+      message: the HPA controller was able to get the target's current scale
+      reason: SucceededGetScale
+      status: "True"
+      type: AbleToScale
+    - lastTransitionTime: "2026-10-01T05:14:45Z"
+      message: 'the HPA was unable to compute the replica count: failed to get cpu
+        utilization: unable to get metrics for resource cpu: no metrics returned from
+        resource metrics API'
+      reason: FailedGetResourceMetric
+      status: "False"
+      type: ScalingActive
+    - lastTransitionTime: "2026-10-01T04:27:27Z"
+      message: the desired replica count is less than the minimum replica count
+      reason: TooFewReplicas
+      status: "True"
+      type: ScalingLimited
+    currentMetrics:
+    - type: ""
+    currentReplicas: 3
+    desiredReplicas: 3
+    lastScaleTime: "2026-09-30T16:55:23Z"
+- apiVersion: autoscaling/v2
+  kind: HorizontalPodAutoscaler
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"autoscaling/v2","kind":"HorizontalPodAutoscaler","metadata":{"annotations":{},"name":"manufacturer-client","namespace":"thesis"},"spec":{"maxReplicas":4,"metrics":[{"resource":{"name":"cpu","target":{"averageUtilization":75,"type":"Utilization"}},"type":"Resource"}],"minReplicas":3,"scaleTargetRef":{"apiVersion":"apps/v1","kind":"Deployment","name":"manufacturer-client"}}}
+    creationTimestamp: "2026-09-29T11:03:13Z"
+    name: manufacturer-client
+    namespace: thesis
+    resourceVersion: "357948"
+    uid: bb6ddfe5-2486-43c8-b21c-24b3a0e2e48a
+  spec:
+    maxReplicas: 4
+    metrics:
+    - resource:
+        name: cpu
+        target:
+          averageUtilization: 75
+          type: Utilization
+      type: Resource
+    minReplicas: 3
+    scaleTargetRef:
+      apiVersion: apps/v1
+      kind: Deployment
+      name: manufacturer-client
+  status:
+    conditions:
+    - lastTransitionTime: "2026-09-29T11:04:14Z"
+      message: the HPA controller was able to get the target's current scale
+      reason: SucceededGetScale
+      status: "True"
+      type: AbleToScale
+    - lastTransitionTime: "2026-10-01T05:14:45Z"
+      message: 'the HPA was unable to compute the replica count: failed to get cpu
+        utilization: unable to get metrics for resource cpu: no metrics returned from
+        resource metrics API'
+      reason: FailedGetResourceMetric
+      status: "False"
+      type: ScalingActive
+    - lastTransitionTime: "2026-10-01T04:27:27Z"
+      message: the desired replica count is less than the minimum replica count
+      reason: TooFewReplicas
+      status: "True"
+      type: ScalingLimited
+    currentMetrics:
+    - type: ""
+    currentReplicas: 3
+    desiredReplicas: 3
+    lastScaleTime: "2026-09-30T16:55:24Z"
+kind: List
+metadata:
+  resourceVersion: ""

@@ -1,0 +1,939 @@
+# KUBECTL_TIMELINE.txt
+Sources: kubectl_snapshots/*.txt + mechanism_1to3/{pods_before,top_nodes,top_pods,hpa_before_describe}.txt
+Full un-truncated content of each source file preserved verbatim.
+
+============================================================
+[01] SOURCE: kubectl_snapshots/baseline_3pods.txt
+    ROUND: Round 1 preflight
+    TIMESTAMP: 西元2026年10月01日 (星期四) 01時38分59秒
+============================================================
+===== date =====
+西元2026年10月01日 (星期四) 01時38分59秒    
+
+===== kubectl get nodes -o wide =====
+NAME             STATUS   ROLES           AGE    VERSION   INTERNAL-IP    EXTERNAL-IP   OS-IMAGE         KERNEL-VERSION                      CONTAINER-RUNTIME
+docker-desktop   Ready    control-plane   3d3h   v1.34.1   192.168.65.3   <none>        Docker Desktop   6.18.40.1-microsoft-standard-WSL2   docker://29.1.3
+
+===== kubectl get deployment -n thesis -o wide =====
+NAME                   READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS                                      IMAGES                                                                                SELECTOR
+customer-agent         3/3     3            3           2d3h    customer-agent                                  thesis/customer-agent:local                                                           app.kubernetes.io/name=customer-agent
+customer-mariadb       1/1     1            1           30h     mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=customer-mariadb
+manufacturer-agent     3/3     3            3           2d3h    manufacturer-agent                              thesis/manufacturer-agent:local                                                       app.kubernetes.io/name=manufacturer-agent
+manufacturer-client    3/3     3            3           2d3h    manufacturer-client                             thesis/manufacturer-client:local                                                      app.kubernetes.io/name=manufacturer-client
+manufacturer-mariadb   1/1     1            1           30h     mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=manufacturer-mariadb
+mariadb                1/1     1            1           2d20h   mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=mariadb
+nginx                  1/1     1            1           2d3h    nginx,customer-frontend,manufacturer-frontend   nginx:1.27-alpine,thesis/customer-frontend:local,thesis/manufacturer-frontend:local   app.kubernetes.io/name=nginx
+
+===== kubectl get pods -n thesis -o wide =====
+NAME                                    READY   STATUS      RESTARTS      AGE     IP          NODE             NOMINATED NODE   READINESS GATES
+customer-agent-fcbb94f7-86qbx           1/1     Running     0             6m42s   10.1.0.79   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-hgdfq           1/1     Running     0             6m42s   10.1.0.77   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-kshgz           1/1     Running     0             6m42s   10.1.0.78   docker-desktop   <none>           <none>
+customer-mariadb-955fc4876-zh6vr        1/1     Running     2 (15h ago)   30h     10.1.0.56   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-bwlvv     1/1     Running     0             6m41s   10.1.0.80   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-fgnkk     1/1     Running     0             6m41s   10.1.0.82   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-wlmkq     1/1     Running     0             6m41s   10.1.0.81   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-56hck    1/1     Running     0             6m40s   10.1.0.85   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-bg2q9    1/1     Running     0             6m40s   10.1.0.83   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-brrzj    1/1     Running     0             6m40s   10.1.0.84   docker-desktop   <none>           <none>
+manufacturer-mariadb-7f89d78467-9l69d   1/1     Running     2 (15h ago)   30h     10.1.0.58   docker-desktop   <none>           <none>
+mariadb-654ff6b646-8f7jp                1/1     Running     1 (15h ago)   2d18h   10.1.0.57   docker-desktop   <none>           <none>
+nginx-5c64fc9cb9-rzkn7                  3/3     Running     5 (15h ago)   2d3h    10.1.0.52   docker-desktop   <none>           <none>
+thesis-db-seed-xwkbd                    0/1     Completed   0             2d4h    <none>      docker-desktop   <none>           <none>
+thesis-v2-db-seed-klnlv                 0/1     Completed   0             30h     <none>      docker-desktop   <none>           <none>
+
+===== kubectl get hpa -n thesis =====
+NAME                  REFERENCE                        TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: 16%/75%   3         4         3          30h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: 0%/75%    3         4         3          30h
+manufacturer-client   Deployment/manufacturer-client   cpu: 0%/75%    3         4         3          30h
+
+===== kubectl top nodes =====
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   3023m        75%      2124Mi          27%         
+
+===== kubectl top pods -n thesis =====
+NAME                                    CPU(cores)   MEMORY(bytes)   
+customer-agent-fcbb94f7-86qbx           39m          31Mi            
+customer-agent-fcbb94f7-hgdfq           42m          31Mi            
+customer-agent-fcbb94f7-kshgz           44m          31Mi            
+customer-mariadb-955fc4876-zh6vr        93m          127Mi           
+manufacturer-agent-5d9fd77d78-bwlvv     2m           34Mi            
+manufacturer-agent-5d9fd77d78-fgnkk     2m           34Mi            
+manufacturer-agent-5d9fd77d78-wlmkq     1m           34Mi            
+manufacturer-client-64f9f5c596-56hck    2m           26Mi            
+manufacturer-client-64f9f5c596-bg2q9    1m           26Mi            
+manufacturer-client-64f9f5c596-brrzj    2m           26Mi            
+manufacturer-mariadb-7f89d78467-9l69d   90m          111Mi           
+mariadb-654ff6b646-8f7jp                83m          106Mi           
+nginx-5c64fc9cb9-rzkn7                  1m           4Mi             
+
+============================================================
+[02] SOURCE: kubectl_snapshots/hpa_3pods.txt
+    ROUND: Round 1 during k6
+    TIMESTAMP: 西元2026年10月01日 (星期四) 01時39分08秒
+============================================================
+===== date =====
+西元2026年10月01日 (星期四) 01時39分08秒    
+
+===== kubectl get hpa -n thesis =====
+NAME                  REFERENCE                        TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: 16%/75%   3         4         3          30h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: 0%/75%    3         4         3          30h
+manufacturer-client   Deployment/manufacturer-client   cpu: 0%/75%    3         4         3          30h
+
+===== kubectl describe hpa customer-agent =====
+Name:                                                  customer-agent
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:12 +0800
+Reference:                                             Deployment/customer-agent
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  16% (41m) / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason            Message
+  ----            ------  ------            -------
+  AbleToScale     True    ReadyForNewScale  recommended size matches current size
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas    the desired replica count is less than the minimum replica count
+Events:
+  Type     Reason                        Age                From                       Message
+  ----     ------                        ----               ----                       -------
+  Normal   SuccessfulRescale             43m (x3 over 54m)  horizontal-pod-autoscaler  New size: 3; reason: Current number of replicas below Spec.MinReplicas
+  Warning  FailedGetResourceMetric       6m41s              horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedComputeMetricsReplicas  6m40s              horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       5m40s              horizontal-pod-autoscaler  failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Warning  FailedComputeMetricsReplicas  5m40s              horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+
+===== kubectl describe hpa manufacturer-agent =====
+Name:                                                  manufacturer-agent
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:11 +0800
+Reference:                                             Deployment/manufacturer-agent
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  0% (1m) / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason            Message
+  ----            ------  ------            -------
+  AbleToScale     True    ReadyForNewScale  recommended size matches current size
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas    the desired replica count is less than the minimum replica count
+Events:
+  Type     Reason                        Age                    From                       Message
+  ----     ------                        ----                   ----                       -------
+  Normal   SuccessfulRescale             43m (x3 over 54m)      horizontal-pod-autoscaler  New size: 3; reason: Current number of replicas below Spec.MinReplicas
+  Warning  FailedGetResourceMetric       6m44s                  horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedComputeMetricsReplicas  6m44s                  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       4m44s (x2 over 5m44s)  horizontal-pod-autoscaler  failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Warning  FailedComputeMetricsReplicas  4m44s (x2 over 5m44s)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+
+===== kubectl describe hpa manufacturer-client =====
+Name:                                                  manufacturer-client
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:13 +0800
+Reference:                                             Deployment/manufacturer-client
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  0% (1m) / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason               Message
+  ----            ------  ------               -------
+  AbleToScale     True    ScaleDownStabilized  recent recommendations were higher than current one, applying the highest recent recommendation
+  ScalingActive   True    ValidMetricFound     the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas       the desired replica count is less than the minimum replica count
+Events:
+  Type     Reason                        Age                From                       Message
+  ----     ------                        ----               ----                       -------
+  Normal   SuccessfulRescale             43m (x3 over 54m)  horizontal-pod-autoscaler  New size: 3; reason: Current number of replicas below Spec.MinReplicas
+  Warning  FailedGetResourceMetric       6m45s              horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedComputeMetricsReplicas  6m45s              horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       5m45s              horizontal-pod-autoscaler  failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Warning  FailedComputeMetricsReplicas  5m45s              horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+
+============================================================
+[03] SOURCE: kubectl_snapshots/top_nodes_baseline.txt
+    ROUND: Round 1 baseline
+    TIMESTAMP: 西元2026年10月01日 (星期四) 01時39分14秒
+============================================================
+===== date =====
+西元2026年10月01日 (星期四) 01時39分14秒    
+
+===== kubectl top nodes =====
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   2928m        73%      2122Mi          27%         
+
+============================================================
+[04] SOURCE: kubectl_snapshots/top_pods_baseline.txt
+    ROUND: Round 1 baseline
+    TIMESTAMP: 西元2026年10月01日 (星期四) 01時39分16秒
+============================================================
+===== date =====
+西元2026年10月01日 (星期四) 01時39分16秒    
+
+===== kubectl top pods -n thesis =====
+NAME                                    CPU(cores)   MEMORY(bytes)   
+customer-agent-fcbb94f7-86qbx           42m          31Mi            
+customer-agent-fcbb94f7-hgdfq           43m          31Mi            
+customer-agent-fcbb94f7-kshgz           41m          31Mi            
+customer-mariadb-955fc4876-zh6vr        85m          127Mi           
+manufacturer-agent-5d9fd77d78-bwlvv     1m           34Mi            
+manufacturer-agent-5d9fd77d78-fgnkk     1m           34Mi            
+manufacturer-agent-5d9fd77d78-wlmkq     1m           34Mi            
+manufacturer-client-64f9f5c596-56hck    2m           26Mi            
+manufacturer-client-64f9f5c596-bg2q9    2m           26Mi            
+manufacturer-client-64f9f5c596-brrzj    1m           26Mi            
+manufacturer-mariadb-7f89d78467-9l69d   75m          111Mi           
+mariadb-654ff6b646-8f7jp                70m          106Mi           
+nginx-5c64fc9cb9-rzkn7                  1m           4Mi             
+
+============================================================
+[05] SOURCE: kubectl_snapshots/pre_scale_baseline.txt
+    ROUND: Round 1 pre-scale
+    TIMESTAMP: unknown
+============================================================
+===== PRE-SCALE BASELINE (Experiment 0) =====
+timestamp=2026-10-01 02:01:44    
+
+--- NODE STATUS ---
+NAME             STATUS   ROLES           AGE    VERSION
+docker-desktop   Ready    control-plane   3d3h   v1.34.1
+
+--- TOP NODES ---
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   3161m        79%      2117Mi          27%         
+
+--- DEPLOYMENTS ---
+NAME                   READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS                                      IMAGES                                                                                SELECTOR
+customer-agent         3/3     3            3           2d4h    customer-agent                                  thesis/customer-agent:local                                                           app.kubernetes.io/name=customer-agent
+customer-mariadb       1/1     1            1           31h     mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=customer-mariadb
+manufacturer-agent     3/3     3            3           2d4h    manufacturer-agent                              thesis/manufacturer-agent:local                                                       app.kubernetes.io/name=manufacturer-agent
+manufacturer-client    3/3     3            3           2d3h    manufacturer-client                             thesis/manufacturer-client:local                                                      app.kubernetes.io/name=manufacturer-client
+manufacturer-mariadb   1/1     1            1           31h     mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=manufacturer-mariadb
+mariadb                1/1     1            1           2d21h   mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=mariadb
+nginx                  1/1     1            1           2d3h    nginx,customer-frontend,manufacturer-frontend   nginx:1.27-alpine,thesis/customer-frontend:local,thesis/manufacturer-frontend:local   app.kubernetes.io/name=nginx
+
+--- PODS ---
+NAME                                    READY   STATUS      RESTARTS      AGE     IP          NODE             NOMINATED NODE   READINESS GATES
+customer-agent-fcbb94f7-86qbx           1/1     Running     0             29m     10.1.0.79   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-hgdfq           1/1     Running     0             29m     10.1.0.77   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-kshgz           1/1     Running     0             29m     10.1.0.78   docker-desktop   <none>           <none>
+customer-mariadb-955fc4876-zh6vr        1/1     Running     2 (15h ago)   31h     10.1.0.56   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-bwlvv     1/1     Running     0             29m     10.1.0.80   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-fgnkk     1/1     Running     0             29m     10.1.0.82   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-wlmkq     1/1     Running     0             29m     10.1.0.81   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-56hck    1/1     Running     0             29m     10.1.0.85   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-bg2q9    1/1     Running     0             29m     10.1.0.83   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-brrzj    1/1     Running     0             29m     10.1.0.84   docker-desktop   <none>           <none>
+manufacturer-mariadb-7f89d78467-9l69d   1/1     Running     2 (15h ago)   31h     10.1.0.58   docker-desktop   <none>           <none>
+mariadb-654ff6b646-8f7jp                1/1     Running     1 (15h ago)   2d18h   10.1.0.57   docker-desktop   <none>           <none>
+nginx-5c64fc9cb9-rzkn7                  3/3     Running     5 (15h ago)   2d3h    10.1.0.52   docker-desktop   <none>           <none>
+thesis-db-seed-xwkbd                    0/1     Completed   0             2d4h    <none>      docker-desktop   <none>           <none>
+thesis-v2-db-seed-klnlv                 0/1     Completed   0             30h     <none>      docker-desktop   <none>           <none>
+
+--- HPA ---
+NAME                  REFERENCE                        TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: 18%/75%   3         4         3          30h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: 0%/75%    3         4         3          30h
+manufacturer-client   Deployment/manufacturer-client   cpu: 0%/75%    3         4         3          30h
+
+--- TOP BACKEND PODS ---
+NAME                                    CPU(cores)   MEMORY(bytes)   
+customer-agent-fcbb94f7-86qbx           47m          32Mi            
+customer-agent-fcbb94f7-hgdfq           44m          31Mi            
+customer-agent-fcbb94f7-kshgz           48m          31Mi            
+customer-mariadb-955fc4876-zh6vr        117m         127Mi           
+manufacturer-agent-5d9fd77d78-bwlvv     2m           34Mi            
+manufacturer-agent-5d9fd77d78-fgnkk     1m           34Mi            
+manufacturer-agent-5d9fd77d78-wlmkq     1m           34Mi            
+manufacturer-client-64f9f5c596-56hck    2m           26Mi            
+manufacturer-client-64f9f5c596-bg2q9    2m           26Mi            
+manufacturer-client-64f9f5c596-brrzj    2m           26Mi            
+manufacturer-mariadb-7f89d78467-9l69d   106m         111Mi           
+mariadb-654ff6b646-8f7jp                108m         106Mi           
+nginx-5c64fc9cb9-rzkn7                  1m           4Mi             
+
+============================================================
+[06] SOURCE: kubectl_snapshots/round2_pre_scale_baseline_0504.txt
+    ROUND: Round 2 pre-scale
+    TIMESTAMP: unknown
+============================================================
+===== ROUND 2 PRE-SCALE BASELINE =====
+timestamp=2026-10-01 05:04:10    
+
+--- NODE STATUS ---
+NAME             STATUS   ROLES           AGE    VERSION
+docker-desktop   Ready    control-plane   3d6h   v1.34.1
+
+--- TOP NODES ---
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   3225m        80%      2137Mi          27%         
+
+--- DEPLOYMENTS ---
+NAME                   READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS                                      IMAGES                                                                                SELECTOR
+customer-agent         3/3     3            3           2d7h   customer-agent                                  thesis/customer-agent:local                                                           app.kubernetes.io/name=customer-agent
+customer-mariadb       1/1     1            1           34h    mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=customer-mariadb
+manufacturer-agent     3/3     3            3           2d7h   manufacturer-agent                              thesis/manufacturer-agent:local                                                       app.kubernetes.io/name=manufacturer-agent
+manufacturer-client    3/3     3            3           2d6h   manufacturer-client                             thesis/manufacturer-client:local                                                      app.kubernetes.io/name=manufacturer-client
+manufacturer-mariadb   1/1     1            1           34h    mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=manufacturer-mariadb
+mariadb                1/1     1            1           3d     mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=mariadb
+nginx                  1/1     1            1           2d6h   nginx,customer-frontend,manufacturer-frontend   nginx:1.27-alpine,thesis/customer-frontend:local,thesis/manufacturer-frontend:local   app.kubernetes.io/name=nginx
+
+--- PODS ---
+NAME                                    READY   STATUS      RESTARTS      AGE     IP          NODE             NOMINATED NODE   READINESS GATES
+customer-agent-fcbb94f7-86qbx           1/1     Running     0             3h31m   10.1.0.79   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-hgdfq           1/1     Running     0             3h31m   10.1.0.77   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-kshgz           1/1     Running     0             3h31m   10.1.0.78   docker-desktop   <none>           <none>
+customer-mariadb-955fc4876-zh6vr        1/1     Running     2 (18h ago)   34h     10.1.0.56   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-bwlvv     1/1     Running     0             3h31m   10.1.0.80   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-fgnkk     1/1     Running     0             3h31m   10.1.0.82   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-wlmkq     1/1     Running     0             3h31m   10.1.0.81   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-56hck    1/1     Running     0             3h31m   10.1.0.85   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-bg2q9    1/1     Running     0             3h31m   10.1.0.83   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-brrzj    1/1     Running     0             3h31m   10.1.0.84   docker-desktop   <none>           <none>
+manufacturer-mariadb-7f89d78467-9l69d   1/1     Running     2 (18h ago)   34h     10.1.0.58   docker-desktop   <none>           <none>
+mariadb-654ff6b646-8f7jp                1/1     Running     1 (18h ago)   2d21h   10.1.0.57   docker-desktop   <none>           <none>
+nginx-5c64fc9cb9-rzkn7                  3/3     Running     5 (18h ago)   2d6h    10.1.0.52   docker-desktop   <none>           <none>
+thesis-db-seed-xwkbd                    0/1     Completed   0             2d7h    <none>      docker-desktop   <none>           <none>
+thesis-v2-db-seed-klnlv                 0/1     Completed   0             33h     <none>      docker-desktop   <none>           <none>
+
+--- HPA ---
+NAME                  REFERENCE                        TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: 17%/75%   3         4         3          34h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: 0%/75%    3         4         3          34h
+manufacturer-client   Deployment/manufacturer-client   cpu: 0%/75%    3         4         3          34h
+
+--- TOP PODS ---
+NAME                                    CPU(cores)   MEMORY(bytes)   
+customer-agent-fcbb94f7-86qbx           41m          32Mi            
+customer-agent-fcbb94f7-hgdfq           39m          32Mi            
+customer-agent-fcbb94f7-kshgz           45m          32Mi            
+customer-mariadb-955fc4876-zh6vr        117m         127Mi           
+manufacturer-agent-5d9fd77d78-bwlvv     1m           34Mi            
+manufacturer-agent-5d9fd77d78-fgnkk     1m           34Mi            
+manufacturer-agent-5d9fd77d78-wlmkq     1m           34Mi            
+manufacturer-client-64f9f5c596-56hck    1m           26Mi            
+manufacturer-client-64f9f5c596-bg2q9    2m           26Mi            
+manufacturer-client-64f9f5c596-brrzj    2m           26Mi            
+manufacturer-mariadb-7f89d78467-9l69d   115m         111Mi           
+mariadb-654ff6b646-8f7jp                94m          107Mi           
+nginx-5c64fc9cb9-rzkn7                  1m           4Mi             
+
+============================================================
+[07] SOURCE: kubectl_snapshots/baseline_state.txt
+    ROUND: Round 2 baseline state
+    TIMESTAMP: 2026-10-01 05:09:44    
+============================================================
+TIMESTAMP: 2026-10-01 05:09:44    
+
+=== HPA ===
+NAME                  REFERENCE                        TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: 14%/75%   3         4         3          34h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: 0%/75%    3         4         3          34h
+manufacturer-client   Deployment/manufacturer-client   cpu: 1%/75%    3         4         3          34h
+
+=== DEPLOYMENTS ===
+NAME                   READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS                                      IMAGES                                                                                SELECTOR
+customer-agent         3/3     3            3           2d7h   customer-agent                                  thesis/customer-agent:local                                                           app.kubernetes.io/name=customer-agent
+customer-mariadb       1/1     1            1           34h    mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=customer-mariadb
+manufacturer-agent     3/3     3            3           2d7h   manufacturer-agent                              thesis/manufacturer-agent:local                                                       app.kubernetes.io/name=manufacturer-agent
+manufacturer-client    3/3     3            3           2d6h   manufacturer-client                             thesis/manufacturer-client:local                                                      app.kubernetes.io/name=manufacturer-client
+manufacturer-mariadb   1/1     1            1           34h    mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=manufacturer-mariadb
+mariadb                1/1     1            1           3d     mariadb                                         mariadb:11                                                                            app.kubernetes.io/name=mariadb
+nginx                  1/1     1            1           2d6h   nginx,customer-frontend,manufacturer-frontend   nginx:1.27-alpine,thesis/customer-frontend:local,thesis/manufacturer-frontend:local   app.kubernetes.io/name=nginx
+
+=== PODS ===
+NAME                                    READY   STATUS      RESTARTS      AGE     IP          NODE             NOMINATED NODE   READINESS GATES
+customer-agent-fcbb94f7-86qbx           1/1     Running     0             3h37m   10.1.0.79   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-hgdfq           1/1     Running     0             3h37m   10.1.0.77   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-kshgz           1/1     Running     0             3h37m   10.1.0.78   docker-desktop   <none>           <none>
+customer-mariadb-955fc4876-zh6vr        1/1     Running     2 (18h ago)   34h     10.1.0.56   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-bwlvv     1/1     Running     0             3h37m   10.1.0.80   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-fgnkk     1/1     Running     0             3h37m   10.1.0.82   docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-wlmkq     1/1     Running     0             3h37m   10.1.0.81   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-56hck    1/1     Running     0             3h37m   10.1.0.85   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-bg2q9    1/1     Running     0             3h37m   10.1.0.83   docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-brrzj    1/1     Running     0             3h37m   10.1.0.84   docker-desktop   <none>           <none>
+manufacturer-mariadb-7f89d78467-9l69d   1/1     Running     2 (18h ago)   34h     10.1.0.58   docker-desktop   <none>           <none>
+mariadb-654ff6b646-8f7jp                1/1     Running     1 (18h ago)   2d21h   10.1.0.57   docker-desktop   <none>           <none>
+nginx-5c64fc9cb9-rzkn7                  3/3     Running     5 (18h ago)   2d6h    10.1.0.52   docker-desktop   <none>           <none>
+thesis-db-seed-xwkbd                    0/1     Completed   0             2d7h    <none>      docker-desktop   <none>           <none>
+thesis-v2-db-seed-klnlv                 0/1     Completed   0             33h     <none>      docker-desktop   <none>           <none>
+
+=== TOP NODES ===
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   3171m        79%      2130Mi          27%         
+
+=== TOP PODS ===
+NAME                                    CPU(cores)   MEMORY(bytes)   
+customer-agent-fcbb94f7-86qbx           40m          32Mi            
+customer-agent-fcbb94f7-hgdfq           34m          32Mi            
+customer-agent-fcbb94f7-kshgz           35m          32Mi            
+customer-mariadb-955fc4876-zh6vr        116m         127Mi           
+manufacturer-agent-5d9fd77d78-bwlvv     1m           34Mi            
+manufacturer-agent-5d9fd77d78-fgnkk     1m           34Mi            
+manufacturer-agent-5d9fd77d78-wlmkq     1m           34Mi            
+manufacturer-client-64f9f5c596-56hck    1m           26Mi            
+manufacturer-client-64f9f5c596-bg2q9    3m           26Mi            
+manufacturer-client-64f9f5c596-brrzj    3m           26Mi            
+manufacturer-mariadb-7f89d78467-9l69d   100m         111Mi           
+mariadb-654ff6b646-8f7jp                107m         107Mi           
+nginx-5c64fc9cb9-rzkn7                  1m           4Mi             
+
+============================================================
+[08] SOURCE: kubectl_snapshots/hpa_describe_0529.txt
+    ROUND: Round 2 preflight HPA describe
+    TIMESTAMP: 2026-10-01 05:29:56    
+============================================================
+TIMESTAMP: 2026-10-01 05:29:56    
+=== METRICS-SERVER DEPLOYMENT ===
+NAME             READY   UP-TO-DATE   AVAILABLE   AGE
+metrics-server   1/1     1            1           5h13m
+
+=== HPA DESCRIBE customer-agent ===
+Name:                                                  customer-agent
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:12 +0800
+Reference:                                             Deployment/customer-agent
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  11% (29m) / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason            Message
+  ----            ------  ------            -------
+  AbleToScale     True    ReadyForNewScale  recommended size matches current size
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas    the desired replica count is less than the minimum replica count
+Events:           <none>
+
+=== HPA DESCRIBE manufacturer-agent ===
+Name:                                                  manufacturer-agent
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:11 +0800
+Reference:                                             Deployment/manufacturer-agent
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  0% (1m) / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason            Message
+  ----            ------  ------            -------
+  AbleToScale     True    ReadyForNewScale  recommended size matches current size
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas    the desired replica count is less than the minimum replica count
+Events:           <none>
+
+=== HPA DESCRIBE manufacturer-client ===
+Name:                                                  manufacturer-client
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:13 +0800
+Reference:                                             Deployment/manufacturer-client
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  0% (1m) / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason            Message
+  ----            ------  ------            -------
+  AbleToScale     True    ReadyForNewScale  recommended size matches current size
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas    the desired replica count is less than the minimum replica count
+Events:           <none>
+
+============================================================
+[09] SOURCE: kubectl_snapshots/nginx_svc.txt
+    ROUND: Round 2 Nginx service snapshot
+    TIMESTAMP: 2026-10-01 05:30:41    
+============================================================
+TIMESTAMP: 2026-10-01 05:30:41    
+=== NGINX SVC YAML ===
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"v1","kind":"Service","metadata":{"annotations":{},"labels":{"app.kubernetes.io/name":"nginx","app.kubernetes.io/part-of":"thesis"},"name":"nginx","namespace":"thesis"},"spec":{"ports":[{"name":"http","port":80,"targetPort":80},{"name":"https","port":443,"targetPort":443},{"name":"mtls","port":8443,"targetPort":8443}],"selector":{"app.kubernetes.io/name":"nginx"},"type":"ClusterIP"}}
+  creationTimestamp: "2026-09-28T14:29:46Z"
+  labels:
+    app.kubernetes.io/name: nginx
+    app.kubernetes.io/part-of: thesis
+  name: nginx
+  namespace: thesis
+  resourceVersion: "111728"
+  uid: bc6a0edc-695c-4bd8-9c33-80d31dbc26bb
+spec:
+  clusterIP: 10.97.36.184
+  clusterIPs:
+  - 10.97.36.184
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  - name: https
+    port: 443
+    protocol: TCP
+    targetPort: 443
+  - name: mtls
+    port: 8443
+    protocol: TCP
+    targetPort: 8443
+  selector:
+    app.kubernetes.io/name: nginx
+  sessionAffinity: None
+  type: ClusterIP
+status:
+  loadBalancer: {}
+
+=== NGINX ENDPOINTS ===
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+NAME    ENDPOINTS                                   AGE
+nginx   10.1.0.52:443,10.1.0.52:80,10.1.0.52:8443   2d7h
+
+=== NGINX PODS ===
+nginx-5c64fc9cb9-rzkn7                  3/3     Running     5 (19h ago)   2d7h    10.1.0.52   docker-desktop   <none>           <none>
+
+============================================================
+[10] SOURCE: kubectl_snapshots/metrics_server_status.txt
+    ROUND: Round 2 metrics-server status
+    TIMESTAMP: 2026-10-01 12:15:23    
+============================================================
+TIMESTAMP: 2026-10-01 12:15:23    
+
+--- metrics-server pod ---
+metrics-server-86d88c44bc-x2lzt          0/1     Error     0               11h     <none>         docker-desktop   <none>           <none>
+
+--- metrics-server describe (tail) ---
+  ContainersReady             False 
+  PodScheduled                True 
+Volumes:
+  tmp-dir:
+    Type:       EmptyDir (a temporary directory that shares a pod's lifetime)
+    Medium:     
+    SizeLimit:  <unset>
+  kube-api-access-prf7r:
+    Type:                    Projected (a volume that contains injected data from multiple sources)
+    TokenExpirationSeconds:  3607
+    ConfigMapName:           kube-root-ca.crt
+    Optional:                false
+    DownwardAPI:             true
+QoS Class:                   Burstable
+Node-Selectors:              <none>
+Tolerations:                 node-role.kubernetes.io/control-plane:NoSchedule op=Exists
+                             node.kubernetes.io/not-ready:NoExecute op=Exists for 300s
+                             node.kubernetes.io/unreachable:NoExecute op=Exists for 300s
+Events:
+  Type    Reason          Age   From     Message
+  ----    ------          ----  ----     -------
+  Normal  SandboxChanged  89s   kubelet  Pod sandbox changed, it will be killed and re-created.
+  Normal  Pulled          41s   kubelet  Container image "registry.k8s.io/metrics-server/metrics-server:v0.7.2" already present on machine
+  Normal  Created         22s   kubelet  Created container: metrics-server
+  Normal  Started         11s   kubelet  Started container metrics-server
+
+--- APIService ---
+NAME                     SERVICE                      AVAILABLE                      AGE
+v1beta1.metrics.k8s.io   kube-system/metrics-server   False (FailedDiscoveryCheck)   11h
+
+--- HPA ---
+NAME                  REFERENCE                        TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: 8%/75%   3         4         3          41h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: 0%/75%   3         4         3          41h
+manufacturer-client   Deployment/manufacturer-client   cpu: 0%/75%   3         4         3          41h
+
+--- events (recent) ---
+99s         Normal   SandboxChanged   pod/metrics-server-86d88c44bc-x2lzt          Pod sandbox changed, it will be killed and re-created.
+74s         Normal   Pulled           pod/kube-proxy-v4t9h                         Container image "registry.k8s.io/kube-proxy:v1.34.1" already present on machine
+64s         Normal   LeaderElection   lease/kube-scheduler                         docker-desktop_aae7086c-7e07-43ff-850c-2af4dc595217 became leader
+61s         Normal   Pulled           pod/storage-provisioner                      Container image "docker/desktop-storage-provisioner:v2.0" already present on machine
+55s         Normal   Created          pod/kube-proxy-v4t9h                         Created container: kube-proxy
+53s         Normal   Pulled           pod/vpnkit-controller                        Container image "docker/desktop-vpnkit-controller:dc331cb22850be0cdd97c84a9cfecaf44a1afb6e" already present on machine
+52s         Normal   Started          pod/kube-proxy-v4t9h                         Started container kube-proxy
+51s         Normal   Created          pod/storage-provisioner                      Created container: storage-provisioner
+51s         Normal   Pulled           pod/metrics-server-86d88c44bc-x2lzt          Container image "registry.k8s.io/metrics-server/metrics-server:v0.7.2" already present on machine
+50s         Normal   Pulled           pod/coredns-66bc5c9577-phxzm                 Container image "registry.k8s.io/coredns/coredns:v1.12.1" already present on machine
+49s         Normal   Pulled           pod/coredns-66bc5c9577-8vwbr                 Container image "registry.k8s.io/coredns/coredns:v1.12.1" already present on machine
+47s         Normal   Started          pod/storage-provisioner                      Started container storage-provisioner
+43s         Normal   Created          pod/vpnkit-controller                        Created container: vpnkit-controller
+41s         Normal   Started          pod/vpnkit-controller                        Started container vpnkit-controller
+32s         Normal   Created          pod/metrics-server-86d88c44bc-x2lzt          Created container: metrics-server
+28s         Normal   Created          pod/coredns-66bc5c9577-8vwbr                 Created container: coredns
+27s         Normal   Created          pod/coredns-66bc5c9577-phxzm                 Created container: coredns
+21s         Normal   Started          pod/metrics-server-86d88c44bc-x2lzt          Started container metrics-server
+14s         Normal   Started          pod/coredns-66bc5c9577-phxzm                 Started container coredns
+13s         Normal   Started          pod/coredns-66bc5c9577-8vwbr                 Started container coredns
+
+============================================================
+[11] SOURCE: kubectl_snapshots/preflight_baseline_state_1218.txt
+    ROUND: Round 2 formal preflight
+    TIMESTAMP: 2026-10-01 12:18:29    
+============================================================
+TIMESTAMP: 2026-10-01 12:18:29    
+
+=== GIT ===
+v2-engineering
+6721994328306923d595e5bd25f884cd4f0281fc
+## v2-engineering...origin/v2-engineering
+ M V2_FINALIZATION_REPORT.md
+ M V2_IMPLEMENTATION_REPORT.md
+ M k8s_v2/deployments/customer-agent.yaml
+ M k8s_v2/deployments/manufacturer-agent.yaml
+ M k8s_v2/deployments/manufacturer-client.yaml
+ M k8s_v2/hpa/hpa.yaml
+?? .agents/
+?? .claude/
+?? .cline/
+?? .clinerules/
+?? .continue/
+?? .gemini/
+?? .github/agents/
+?? .github/prompts/
+?? .github/skills/
+?? .github/workflows/copilot-setup-steps.yml
+?? .hermes/
+?? .opencode/
+?? .qwen/
+?? CICD_REPRODUCIBILITY.md
+?? FINAL_ENGINEERING_REPORT.md
+?? INTEGRATION_REPORT.md
+?? INTERVIEW_PROJECT_DEEP_DIVE.md
+?? LOAD_TEST_INVENTORY.md
+?? PERFORMANCE_REPORT.md
+?? archive.tar
+?? debug.log
+?? docker/initdb/run_all.py
+?? docs/
+?? k8s/
+?? k8s_v2/metrics-server/
+?? nginx/certs/alias/
+?? openspec/
+?? thesis/customer_agent/README.md
+?? thesis/load_tests/k6-summary.json
+?? thesis/load_tests/k6_nginx_50.json
+?? thesis/load_tests/k6_soak30.json
+?? thesis/load_tests/k6_v10.json
+?? thesis/load_tests/k6_v100.json
+
+=== K8s context ===
+docker-desktop
+
+=== NODES ===
+NAME             STATUS   ROLES           AGE     VERSION
+docker-desktop   Ready    control-plane   3d14h   v1.34.1
+
+=== PODS (thesis) ===
+NAME                                    READY   STATUS      RESTARTS        AGE     IP           NODE             NOMINATED NODE   READINESS GATES
+customer-agent-fcbb94f7-86qbx           1/1     Running     1               10h     10.1.0.92    docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-hgdfq           1/1     Running     1 (6m44s ago)   10h     10.1.0.102   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-kshgz           1/1     Running     1               10h     10.1.0.87    docker-desktop   <none>           <none>
+customer-mariadb-955fc4876-zh6vr        1/1     Running     3 (6m44s ago)   41h     10.1.0.99    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-bwlvv     1/1     Running     2 (2m1s ago)    10h     10.1.0.96    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-fgnkk     1/1     Running     2 (2m1s ago)    10h     10.1.0.90    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-wlmkq     1/1     Running     2 (2m4s ago)    10h     10.1.0.98    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-56hck    1/1     Running     1               10h     10.1.0.89    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-bg2q9    1/1     Running     1               10h     10.1.0.95    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-brrzj    1/1     Running     1 (6m44s ago)   10h     10.1.0.91    docker-desktop   <none>           <none>
+manufacturer-mariadb-7f89d78467-9l69d   1/1     Running     3 (6m44s ago)   41h     10.1.0.101   docker-desktop   <none>           <none>
+mariadb-654ff6b646-8f7jp                1/1     Running     2 (6m44s ago)   3d5h    10.1.0.100   docker-desktop   <none>           <none>
+nginx-5c64fc9cb9-rzkn7                  0/3     Error       5               2d13h   <none>       docker-desktop   <none>           <none>
+thesis-db-seed-xwkbd                    0/1     Completed   0               2d14h   <none>       docker-desktop   <none>           <none>
+thesis-v2-db-seed-klnlv                 0/1     Completed   0               40h     <none>       docker-desktop   <none>           <none>
+
+=== HPA ===
+NAME                  REFERENCE                        TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: 14%/75%   3         4         3          41h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: 15%/75%   3         4         3          41h
+manufacturer-client   Deployment/manufacturer-client   cpu: 1%/75%    3         4         3          41h
+
+=== TOP NODES ===
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   3102m        77%      1935Mi          24%         
+
+=== TOP PODS ===
+NAME                                    CPU(cores)   MEMORY(bytes)   
+customer-agent-fcbb94f7-86qbx           37m          40Mi            
+customer-agent-fcbb94f7-hgdfq           38m          38Mi            
+customer-agent-fcbb94f7-kshgz           36m          46Mi            
+customer-mariadb-955fc4876-zh6vr        77m          103Mi           
+manufacturer-agent-5d9fd77d78-bwlvv     11m          34Mi            
+manufacturer-agent-5d9fd77d78-fgnkk     69m          34Mi            
+manufacturer-agent-5d9fd77d78-wlmkq     33m          34Mi            
+manufacturer-client-64f9f5c596-56hck    3m           45Mi            
+manufacturer-client-64f9f5c596-bg2q9    3m           26Mi            
+manufacturer-client-64f9f5c596-brrzj    2m           26Mi            
+manufacturer-mariadb-7f89d78467-9l69d   63m          121Mi           
+mariadb-654ff6b646-8f7jp                68m          113Mi           
+
+============================================================
+[12] SOURCE: kubectl_snapshots/connectivity_test.txt
+    ROUND: Round 2 connectivity test
+    TIMESTAMP: 2026-10-01 12:20:49    
+============================================================
+TIMESTAMP: 2026-10-01 12:20:49    
+
+=== Nginx service ===
+NAME    TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)                   AGE     SELECTOR
+nginx   ClusterIP   10.97.36.184   <none>        80/TCP,443/TCP,8443/TCP   2d13h   app.kubernetes.io/name=nginx
+
+=== nginx endpoints ===
+NAME    ENDPOINTS                                      AGE
+nginx   10.1.0.103:443,10.1.0.103:80,10.1.0.103:8443   2d13h
+
+=== port-forward PID: 720 ===
+
+=== Customer HTTPS connectivity (443) ===
+HTTP/1.1 200 OK
+Server: nginx/1.27.5
+Date: Thu, 01 Oct 2026 04:20:56 GMT
+Content-Type: application/json
+Content-Length: 339
+Connection: keep-alive
+
+{"customer_id":"3e01e6a7-1c25-4a5e-97c5-92ec5abfd10c","device_type":"esp32","firmwares":[{"device_type":"esp32","firmware_size":0,"firmware_version":"v1.11","manufacturer_id":"123e4567-e89b-12d3-a456-426614174000","manufacturer_name":"Thesis Manufacturer","object_id":"v111-seed-placeholder-00000000000000000000000000","release_date":0}]}
+
+=== 8443 root check ===
+8443=400
+
+============================================================
+[13] SOURCE: kubectl_snapshots/post_100vu_state.txt
+    ROUND: Round 2 post-100VU
+    TIMESTAMP: 2026-10-01 12:25:56    
+============================================================
+TIMESTAMP: 2026-10-01 12:25:56    
+
+=== HPA (100 VU ended 12:23:55, observed at 12:25) ===
+NAME                  REFERENCE                        TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: <unknown>/75%   3         4         3          41h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: <unknown>/75%   3         4         3          41h
+manufacturer-client   Deployment/manufacturer-client   cpu: <unknown>/75%   3         4         3          41h
+
+=== describe HPA customer-agent (conditions/events) ===
+Conditions:
+  Type            Status  Reason                   Message
+  ----            ------  ------                   -------
+  AbleToScale     True    SucceededGetScale        the HPA controller was able to get the target's current scale
+  ScalingActive   False   FailedGetResourceMetric  the HPA was unable to compute the replica count: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  ScalingLimited  False   DesiredWithinRange       the desired count is within the acceptable range
+Events:
+  Type     Reason                        Age                  From                       Message
+  ----     ------                        ----                 ----                       -------
+  Warning  FailedGetResourceMetric       33s (x5 over 8m35s)  horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedComputeMetricsReplicas  33s (x5 over 8m35s)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+
+=== deployments ===
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+customer-agent        3/3     3            3           2d14h
+manufacturer-agent    3/3     3            3           2d14h
+manufacturer-client   3/3     3            3           2d13h
+
+=== backend pods ===
+NAME                                   READY   STATUS    RESTARTS        AGE   IP           NODE             NOMINATED NODE   READINESS GATES
+customer-agent-fcbb94f7-86qbx          1/1     Running   1               10h   10.1.0.92    docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-hgdfq          1/1     Running   1 (14m ago)     10h   10.1.0.102   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-kshgz          1/1     Running   1               10h   10.1.0.87    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-bwlvv    1/1     Running   2 (9m26s ago)   10h   10.1.0.96    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-fgnkk    1/1     Running   2 (9m26s ago)   10h   10.1.0.90    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-wlmkq    1/1     Running   2 (9m29s ago)   10h   10.1.0.98    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-56hck   1/1     Running   1               10h   10.1.0.89    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-bg2q9   1/1     Running   1               10h   10.1.0.95    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-brrzj   1/1     Running   1 (14m ago)     10h   10.1.0.91    docker-desktop   <none>           <none>
+
+=== top ===
+error: metrics not available yet
+error: Metrics not available for pod thesis/customer-agent-fcbb94f7-86qbx, age: 10h53m42.7184548s
+
+============================================================
+[14] SOURCE: kubectl_snapshots/post_experiment_state.txt
+    ROUND: Round 2 post-experiment
+    TIMESTAMP: 2026-10-01 12:35:09    
+============================================================
+TIMESTAMP: 2026-10-01 12:35:09    
+
+=== HPA ===
+NAME                  REFERENCE                        TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+customer-agent        Deployment/customer-agent        cpu: <unknown>/75%   3         4         3          41h
+manufacturer-agent    Deployment/manufacturer-agent    cpu: <unknown>/75%   3         4         3          41h
+manufacturer-client   Deployment/manufacturer-client   cpu: <unknown>/75%   3         4         3          41h
+
+=== DEPLOYMENTS ===
+NAME                   READY   UP-TO-DATE   AVAILABLE   AGE
+customer-agent         3/3     3            3           2d14h
+customer-mariadb       1/1     1            1           41h
+manufacturer-agent     3/3     3            3           2d14h
+manufacturer-client    3/3     3            3           2d14h
+manufacturer-mariadb   1/1     1            1           41h
+mariadb                1/1     1            1           3d7h
+nginx                  1/1     1            1           2d14h
+
+=== PODS ===
+NAME                                    READY   STATUS      RESTARTS      AGE     IP           NODE             NOMINATED NODE   READINESS GATES
+customer-agent-fcbb94f7-86qbx           1/1     Running     1             11h     10.1.0.92    docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-hgdfq           1/1     Running     1 (23m ago)   11h     10.1.0.102   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-kshgz           1/1     Running     1             11h     10.1.0.87    docker-desktop   <none>           <none>
+customer-mariadb-955fc4876-zh6vr        1/1     Running     3 (23m ago)   41h     10.1.0.99    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-bwlvv     1/1     Running     2 (18m ago)   11h     10.1.0.96    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-fgnkk     1/1     Running     2 (18m ago)   11h     10.1.0.90    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-wlmkq     1/1     Running     2 (18m ago)   11h     10.1.0.98    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-56hck    1/1     Running     1             11h     10.1.0.89    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-bg2q9    1/1     Running     1             11h     10.1.0.95    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-brrzj    1/1     Running     1 (23m ago)   11h     10.1.0.91    docker-desktop   <none>           <none>
+manufacturer-mariadb-7f89d78467-9l69d   1/1     Running     3 (23m ago)   41h     10.1.0.101   docker-desktop   <none>           <none>
+mariadb-654ff6b646-8f7jp                1/1     Running     2 (23m ago)   3d5h    10.1.0.100   docker-desktop   <none>           <none>
+nginx-5c64fc9cb9-rzkn7                  3/3     Running     8 (23m ago)   2d14h   10.1.0.103   docker-desktop   <none>           <none>
+thesis-db-seed-xwkbd                    0/1     Completed   0             2d15h   <none>       docker-desktop   <none>           <none>
+thesis-v2-db-seed-klnlv                 0/1     Completed   0             41h     <none>       docker-desktop   <none>           <none>
+
+=== TOP ===
+error: metrics not available yet
+error: Metrics not available for pod thesis/customer-agent-fcbb94f7-86qbx, age: 11h2m56.3037646s
+
+============================================================
+[15] SOURCE: mechanism_1to3/pods_before.txt
+    ROUND: mechanism_1to3 preflight
+    TIMESTAMP: unknown
+============================================================
+NAME                                    READY   STATUS      RESTARTS      AGE     IP           NODE             NOMINATED NODE   READINESS GATES
+customer-agent-fcbb94f7-86qbx           1/1     Running     1             11h     10.1.0.92    docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-hgdfq           1/1     Running     1 (66m ago)   11h     10.1.0.102   docker-desktop   <none>           <none>
+customer-agent-fcbb94f7-kshgz           1/1     Running     1             11h     10.1.0.87    docker-desktop   <none>           <none>
+customer-mariadb-955fc4876-zh6vr        1/1     Running     3 (66m ago)   42h     10.1.0.99    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-bwlvv     1/1     Running     2 (61m ago)   11h     10.1.0.96    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-fgnkk     1/1     Running     2 (61m ago)   11h     10.1.0.90    docker-desktop   <none>           <none>
+manufacturer-agent-5d9fd77d78-wlmkq     1/1     Running     2 (61m ago)   11h     10.1.0.98    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-56hck    1/1     Running     1             11h     10.1.0.89    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-bg2q9    1/1     Running     1             11h     10.1.0.95    docker-desktop   <none>           <none>
+manufacturer-client-64f9f5c596-brrzj    1/1     Running     1 (66m ago)   11h     10.1.0.91    docker-desktop   <none>           <none>
+manufacturer-mariadb-7f89d78467-9l69d   1/1     Running     3 (66m ago)   42h     10.1.0.101   docker-desktop   <none>           <none>
+mariadb-654ff6b646-8f7jp                1/1     Running     2 (66m ago)   3d6h    10.1.0.100   docker-desktop   <none>           <none>
+nginx-5c64fc9cb9-rzkn7                  3/3     Running     8 (66m ago)   2d14h   10.1.0.103   docker-desktop   <none>           <none>
+thesis-db-seed-xwkbd                    0/1     Completed   0             2d15h   <none>       docker-desktop   <none>           <none>
+thesis-v2-db-seed-klnlv                 0/1     Completed   0             41h     <none>       docker-desktop   <none>           <none>
+
+============================================================
+[16] SOURCE: mechanism_1to3/top_nodes.txt
+    ROUND: mechanism_1to3 preflight
+    TIMESTAMP: unknown
+============================================================
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   3245m        81%      2072Mi          26%         
+
+============================================================
+[17] SOURCE: mechanism_1to3/top_pods.txt
+    ROUND: mechanism_1to3 preflight
+    TIMESTAMP: unknown
+============================================================
+NAME                                    CPU(cores)   MEMORY(bytes)   
+customer-agent-fcbb94f7-86qbx           44m          41Mi            
+customer-agent-fcbb94f7-hgdfq           43m          39Mi            
+customer-agent-fcbb94f7-kshgz           45m          46Mi            
+customer-mariadb-955fc4876-zh6vr        106m         106Mi           
+manufacturer-agent-5d9fd77d78-bwlvv     1m           34Mi            
+manufacturer-agent-5d9fd77d78-fgnkk     1m           34Mi            
+manufacturer-agent-5d9fd77d78-wlmkq     1m           34Mi            
+manufacturer-client-64f9f5c596-56hck    2m           45Mi            
+manufacturer-client-64f9f5c596-bg2q9    1m           26Mi            
+manufacturer-client-64f9f5c596-brrzj    2m           26Mi            
+manufacturer-mariadb-7f89d78467-9l69d   79m          124Mi           
+mariadb-654ff6b646-8f7jp                85m          114Mi           
+nginx-5c64fc9cb9-rzkn7                  1m           15Mi            
+
+============================================================
+[18] SOURCE: mechanism_1to3/hpa_before_describe.txt
+    ROUND: mechanism_1to3 preflight
+    TIMESTAMP: unknown
+============================================================
+Name:                                                  customer-agent
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:12 +0800
+Reference:                                             Deployment/customer-agent
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  <unknown> / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason                   Message
+  ----            ------  ------                   -------
+  AbleToScale     True    SucceededGetScale        the HPA controller was able to get the target's current scale
+  ScalingActive   False   FailedGetResourceMetric  the HPA was unable to compute the replica count: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  ScalingLimited  True    TooFewReplicas           the desired replica count is less than the minimum replica count
+Events:
+  Type     Reason                        Age                   From                       Message
+  ----     ------                        ----                  ----                       -------
+  Warning  FailedComputeMetricsReplicas  3m24s (x26 over 60m)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       24s (x29 over 60m)    horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+
+
+Name:                                                  manufacturer-agent
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:11 +0800
+Reference:                                             Deployment/manufacturer-agent
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  <unknown> / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason                   Message
+  ----            ------  ------                   -------
+  AbleToScale     True    SucceededGetScale        the HPA controller was able to get the target's current scale
+  ScalingActive   False   FailedGetResourceMetric  the HPA was unable to compute the replica count: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  ScalingLimited  True    TooFewReplicas           the desired replica count is less than the minimum replica count
+Events:
+  Type     Reason                        Age                   From                       Message
+  ----     ------                        ----                  ----                       -------
+  Warning  FailedComputeMetricsReplicas  3m26s (x26 over 60m)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       25s (x29 over 60m)    horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+
+
+Name:                                                  manufacturer-client
+Namespace:                                             thesis
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Tue, 29 Sep 2026 19:03:13 +0800
+Reference:                                             Deployment/manufacturer-client
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  <unknown> / 75%
+Min replicas:                                          3
+Max replicas:                                          4
+Deployment pods:                                       3 current / 3 desired
+Conditions:
+  Type            Status  Reason                   Message
+  ----            ------  ------                   -------
+  AbleToScale     True    SucceededGetScale        the HPA controller was able to get the target's current scale
+  ScalingActive   False   FailedGetResourceMetric  the HPA was unable to compute the replica count: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  ScalingLimited  True    TooFewReplicas           the desired replica count is less than the minimum replica count
+Events:
+  Type     Reason                        Age                   From                       Message
+  ----     ------                        ----                  ----                       -------
+  Warning  FailedComputeMetricsReplicas  3m26s (x26 over 60m)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       25s (x29 over 60m)    horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API

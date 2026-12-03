@@ -2,6 +2,11 @@
 
 日期：2026-10-06。k6 全程在 Kubernetes 內執行，走 `https://nginx:8443/manufacturer/agent/...` 與有效 mTLS client identity，沒有使用 port-forward。
 
+> **定位註記（Task 4 cross-ref）**：
+> - 本文件為 **Manufacturer Agent**（Werkzeug single worker → Gunicorn 2 worker + sync IOTA → async IOTA Worker）的**正式最終修復與完整驗證報告**；取代同目錄之 `manufacturer-agent-investigation.md`（僅調查）與 `v2-next-phase-baseline.md`（Baseline + 350m 實驗）。
+> - HPA 3→4 觸發（§8）與 Manufacturer 30-min soak（30,705 req / 0.33% fail / node CPU ~92–93%）為本 Agent 端**唯一**正式結果；HPA 參數與環境說明詳見 `docs/K8S_DEPLOYMENT_AND_HPA_GUIDE.md` §5.1 與 `docs/V2_ARCHITECTURE.md` §13。
+> - **不得**與 Customer 端三輪 30-min soak（Werkzeug FAILED / gunicorn retest / in-cluster canonical 45,664 req）合併為單一數字；兩者為獨立 Agent 端實驗。
+
 ## 1. Root Cause
 
 **Layer 1 — Werkzeug single worker：confirmed。** `run_manufacturer_agent.py` 的 production branch 原先呼叫 `werkzeug.serving.run_simple()`；Pod runtime 是一個 `python run_manufacturer_agent.py`，沒有 Gunicorn worker。Werkzeug `run_simple` 預設非 threaded；在同一路徑下，10→100 VU 時 RPS 從 18.39 降至 14.79，而 p95 從 1.03s 升至 13.58s。改成 Gunicorn 2 workers 後，100 VU RPS 提升到 31.29、p95 降至 6.80s，符合單 worker queue/head-of-line 限制的證據。

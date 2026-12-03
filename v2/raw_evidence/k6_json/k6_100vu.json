@@ -1,0 +1,39 @@
+{
+  "target": {
+    "customer_url": "https://localhost:443",
+    "customer_id": "3e01e6a7-1c25-4a5e-97c5-92ec5abfd10c"
+  },
+  "duration_seconds": 135.0017701,
+  "per_api": {
+    "customer_firmware": {
+      "endpoint": "GET /api/customer/<id>/firmware",
+      "requests": 757,
+      "success": 757,
+      "errors": 0,
+      "error_rate": 0,
+      "rps": 5.61,
+      "p50_ms": 6987.329,
+      "p95_ms": 10005.25382,
+      "p99_ms": null
+    },
+    "customer_devices": {
+      "endpoint": "GET /api/customer/<id>/devices",
+      "requests": 757,
+      "success": 757,
+      "errors": 0,
+      "error_rate": 0,
+      "rps": 5.61,
+      "p50_ms": 7565.3796,
+      "p95_ms": 10015.16822,
+      "p99_ms": null
+    }
+  },
+  "global": {
+    "total_requests": 1514,
+    "total_non_2xx": 0,
+    "rps": 11.21,
+    "p50_ms": 7271.124449999999,
+    "p95_ms": 10009.486835,
+    "p99_ms": null
+  }
+}

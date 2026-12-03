@@ -1,5 +1,7 @@
 # HPA 1→2→3 Demo — 2026-10-07
 
+> **定位註記（Task 4 cross-ref）**：本文件為 **HPA Profile B**（`min=1 / max=3 / CPU 50%`）1→2→3 擴縮 demonstration 的**正式結果檔**；YAML 唯一權威來源為 `k8s_v2/hpa/hpa-demo-profile-b.yaml`。HPA Profile A（`min=3 / max=4 / CPU 75%`）正式運作結果與參數說明：詳見 `docs/K8S_DEPLOYMENT_AND_HPA_GUIDE.md` §5.1 與 `thesis/load_tests/results/v2/gunicorn-fix-report.md` §5（customer-agent 3→4 觸發）。兩 Profile **不可同時** target 同一 Deployment。
+
 ## 結果:HPA 1→3 = **PASS**
 
 實際觀察到完整 1→2→3 序列,非僅 YAML 設定值。

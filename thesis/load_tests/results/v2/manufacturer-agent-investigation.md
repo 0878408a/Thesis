@@ -1,5 +1,7 @@
 # Manufacturer Agent 效能瓶頸調查報告（僅調查，未修改）
 
+> ⚠️ **歷史文件標記（Task 4）**：本文件為 Phase 1 前的**初步調查**紀錄，整份結論已於下方取代說明中轉交。最新實作與完整驗證結果請改看同目錄的 [`manufacturer-agent-v2-final-report.md`](manufacturer-agent-v2-final-report.md)；此檔僅供對照「調查 vs 最終結果」差異時使用，**不得**作為 HPA / 效能 / 容量決策依據。
+
 > 這是 Phase 1 前的初步調查紀錄，已由 [manufacturer-agent-v2-final-report.md](manufacturer-agent-v2-final-report.md) 取代；請以最終報告中的實作與驗證結果為準。
 
 > 本次僅針對 Manufacturer Agent 做「是否與 Customer Agent 相同的 single-worker / Werkzeug 並行瓶頸」調查，**未做任何代碼或配置改動**（除了一個新的 k6 測試腳本 `thesis/load_tests/manufacturer-history-test.js`，純只讀、不影響生產）。是否採用與 Customer Agent 相同的 Gunicorn 修復，請見 §6 結論後再決定。

@@ -1,0 +1,145 @@
+# MECHANISM_BLOCKERS.txt
+Sources: mechanism_1to3/{metrics_unstable_blocker,metrics_stability_blocker,experiment_not_started_blocker}.txt
+Chronicled in time order. Full un-truncated content preserved verbatim.
+
+============================================================
+[01] SOURCE: mechanism_1to3/metrics_unstable_blocker.txt
+    ROUND: 13:28:38 - metrics UNSTABLE, Phase 4/5 gate FAIL
+    TIMESTAMP: 2026-10-01 13:28:38    
+============================================================
+TIMESTAMP: 2026-10-01 13:28:38    
+
+=== CURRENT METRICS STATE ===
+--- HPA ---
+customer-agent   Deployment/customer-agent   cpu: 18%/75%   3     4     3     42h
+--- ScalingActive ---
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas    the desired replica count is less than the minimum replica count
+Events:
+--- top nodes ---
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   3343m        83%      2112Mi          27%         
+--- top pods (customer-agent) ---
+No resources found in thesis namespace.
+
+=== STABILITY WATCH LOG (4-min observation 13:22:35-13:26:36) ===
+stability_watch start 2026-10-01 13:22:35 duration=4min
+[#1 13:22:36] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#2 13:23:02] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#3 13:23:30] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#4 13:23:52] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#5 13:24:15] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#6 13:24:38] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#7 13:25:00] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#8 13:25:26] node_cpu=74% unknown=NO scaling_active=True top_pods_fail=NO
+[#9 13:25:50] node_cpu=74% unknown=NO scaling_active=True top_pods_fail=NO
+[#10 13:26:13] node_cpu=76% unknown=NO scaling_active=True top_pods_fail=NO
+stability_watch end 2026-10-01 13:26:36 samples=10
+
+=== RECENT METRICS-SERVER KUBELET-TIMEOUT ERRORS ===
+E1001 04:32:13.381119       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:33:13.079474       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:34:12.856996       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:36:12.871827       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:41:12.399124       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:43:12.307339       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:52:11.766649       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:58:11.578354       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:59:11.436741       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:14:10.489000       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:16:10.345022       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:20:10.102430       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:21:14.120432       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:22:10.482556       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:23:09.998115       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+
+=== DECISION ===
+Per spec Phase 4/5, metrics-server is UNSTABLE: 7/10 samples showed <unknown> / top_pods_fail=YES;
+new kubelet-scrape timeouts observed 05:14-05:23 (6 occurrences in last ~10 min).
+EXPERIMENT NOT STARTED. No HPA patch, no scale, no CPU load injected.
+
+============================================================
+[02] SOURCE: mechanism_1to3/metrics_stability_blocker.txt
+    ROUND: 13:28:57 - metrics STABILITY BLOCKER, experiment not started
+    TIMESTAMP: 2026-10-01 13:28:57    
+============================================================
+TIMESTAMP: 2026-10-01 13:28:57    
+
+=== CURRENT METRICS STATE ===
+customer-agent   Deployment/customer-agent   cpu: 18%/75%   3     4     3     42h
+ScalingActive:
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  Warning  FailedGetResourceMetric       6m38s (x31 over 71m)  horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+
+=== NODE CPU ===
+NAME             CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+docker-desktop   3343m        83%      2112Mi          27%         
+
+=== STABILITY WATCH LOG (4-min Phase 5 observation) ===
+stability_watch start 2026-10-01 13:22:35 duration=4min
+[#1 13:22:36] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#2 13:23:02] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#3 13:23:30] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#4 13:23:52] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#5 13:24:15] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#6 13:24:38] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#7 13:25:00] node_cpu= unknown=YES scaling_active=False top_pods_fail=YES
+[#8 13:25:26] node_cpu=74% unknown=NO scaling_active=True top_pods_fail=NO
+[#9 13:25:50] node_cpu=74% unknown=NO scaling_active=True top_pods_fail=NO
+[#10 13:26:13] node_cpu=76% unknown=NO scaling_active=True top_pods_fail=NO
+stability_watch end 2026-10-01 13:26:36 samples=10
+
+=== RECENT KUBELET-SCRAPE ERRORS (metrics-server) ===
+E1001 04:32:13.381119       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:33:13.079474       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:34:12.856996       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:36:12.871827       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:41:12.399124       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:43:12.307339       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:52:11.766649       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:58:11.578354       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 04:59:11.436741       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:14:10.489000       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:16:10.345022       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:20:10.102430       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:21:14.120432       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:22:10.482556       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+E1001 05:23:09.998115       1 scraper.go:147] "Failed to scrape node, timeout to access kubelet" err="Get \"https://192.168.65.3:10250/metrics/resource\": context deadline exceeded" node="docker-desktop" timeout="10s"
+
+============================================================
+[03] SOURCE: mechanism_1to3/experiment_not_started_blocker.txt
+    ROUND: 13:32:31 - FINAL DECISION: EXPERIMENT NOT STARTED
+    TIMESTAMP: 2026-10-01 13:32:31    
+============================================================
+TIMESTAMP: 2026-10-01 13:32:31    
+
+=== DECISION: EXPERIMENT NOT STARTED ===
+
+Reason: metrics-server UNSTABLE across the required Phase 5 stability window.
+
+EVIDENCE 1 - 4-min stability watch (13:22:35-13:26:36):
+  7/10 samples: <unknown>=YES + scaling_active=False + top_pods_fail=YES (13:22:36-13:25:00)
+  3/10 samples: recovered (13:25:26-13:26:13, node_cpu 74-76%, ScalingActive=True)
+  See: v2/results/hpa/mechanism_1to3/preflight/stability_watch.log
+
+EVIDENCE 2 - kubelet-scrape timeouts in metrics-server logs (UTC log prefix):
+  04:32, 04:33, 04:34, 04:36, 04:41, 04:43, 04:52, 04:58, 04:59, 05:14, 05:16, 05:20, 05:21, 05:22, 05:23
+  (>= 15 occurrences in the last ~50 min)
+
+EVIDENCE 3 - 2-min re-check after watch (13:29:40-13:31:19):
+  4/4 samples metrics OK (ScalingActive=True, top_pods ok) - transient recovery
+
+INTERPRETATION (per spec rule: do NOT guess root cause):
+  metrics-server exhibits intermittent kubelet-scrape timeouts -> HPA TARGETS oscillate
+  between <unknown> and real values. Required 5-10 min stability gate NOT met.
+
+ACTIONS TAKEN:
+  - NO HPA patch (min/max unchanged: still 3/4)
+  - NO kubectl scale
+  - NO CPU load / kubectl debug sidecar
+  - baseline files preserved under v2/results/hpa/mechanism_1to3/preflight/
+
+NOTE: 'kubectl top pods -n thesis -l app=customer-agent' returned 'No resources found'
+       due to LABEL MISMATCH in spec script. Correct selector is
+       'app.kubernetes.io/name=customer-agent' (verified pods present, 40-42m CPU each).
+       This is a script label typo, NOT a metrics failure.

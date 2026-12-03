@@ -24,3 +24,16 @@ dist/
 
 # migrations 
 */migrations/
+
+# =====================
+# Load test raw output: keep locally, exclude from Git
+# =====================
+/thesis/load_tests/baseline_soak30.out
+/thesis/load_tests/retest_soak30.out
+/thesis/load_tests/results/archive/**/*.out
+/thesis/load_tests/results/v2/*.out
+
+# =====================
+# Local-only: interview deep-dive (kept locally, not tracked)
+# =====================
+/INTERVIEW_PROJECT_DEEP_DIVE.md
